@@ -1,6 +1,6 @@
 # Sumber primer kandidat — benchmark explainer mengapa pesawat bisa terbang
 
-Status: brief rev3/artefak `UUaOrytILISHwruT` dan research rev4/artefak `tWKm7z9_8EuVVNA3` disetujui dari **dua pesan operator yang berbeda** (approval DB masing-masing mengikat revisi dan artefak). Research tercatat dengan 5 sumber NASA Glenn/FAA. Style `minimal-explainer` dipilih rev5, metadata style dipulihkan rev6, dan naskah enam beat/7 cue rev7 adalah artefak `hWlp18-YhGQaFkz_`/run `udsD5W-9qpsxE9fd`; **naskah masih draft, belum disetujui**. Rev2 pesisir tetap immutable/tidak aktif.
+Status: brief rev3/artefak `UUaOrytILISHwruT`, research rev4/artefak `tWKm7z9_8EuVVNA3`, dan naskah rev7/artefak `hWlp18-YhGQaFkz_` **semuanya disetujui dari tiga pesan operator terpisah** (approval DB mengikat tiap revisi dan artefak). Research mencatat lima sumber NASA Glenn/FAA. Style `minimal-explainer` dipilih rev5 dan metadata style dipulihkan rev6; jalur custom composition v2 direncanakan dari stage `naskah_approved` tanpa memalsukan storyboard. VO, word-timing, subtitle, dan preview belum dibuat/diuji untuk job ini. Rev2 pesisir tetap immutable/tidak aktif.
 
 | ID | Sumber primer | Klaim yang didukung | Batasan |
 | --- | --- | --- | --- |
@@ -18,4 +18,4 @@ Status: brief rev3/artefak `UUaOrytILISHwruT` dan research rev4/artefak `tWKm7z9
 5. Dalam penerbangan lurus stabil, lift dan berat dapat seimbang, begitu pula dorong dan hambat (`nasa_four_forces`, `faa_aerodynamics`).
 6. Ringkas: dorong mempertahankan gerak, sayap menghasilkan lift utama; jangan pakai mitos “udara atas/bawah harus bertemu serentak” (`nasa_four_forces`, `nasa_lift`).
 
-Enam poin di atas adalah acuan riset untuk naskah rev7, **bukan salinan verbatim naskah**. Naskah rev7 masih draft. Lima sumber tercatat dalam artefak research rev4 dan disetujui dari pesan operator terpisah. Langkah berikutnya perlu persetujuan operator pada artefak naskah `hWlp18-YhGQaFkz_`; waktu cue masih estimasi sampai pengukuran VO asli.
+Enam poin di atas adalah acuan riset untuk naskah rev7, **bukan salinan verbatim naskah**. Lima sumber tercatat dalam artefak research rev4 dan disetujui dari pesan operator terpisah; naskah rev7 juga sudah disetujui dari pesan baru. Waktu cue tetap estimasi sampai VO asli dan alignment provider diverifikasi. Preview belum dibuat.
