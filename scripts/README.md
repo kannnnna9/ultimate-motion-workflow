@@ -10,6 +10,7 @@ Alat baris perintah untuk satu episode. Semua path dihitung dari lokasi script, 
 | `subs.py` | `captions.json` → subtitle ASS memakai font dan kotak aman dari `brand.json` | tidak |
 | `render.py` | Validasi → HyperFrames check/render → bakar caption + audio → verifikasi ffprobe | ya (npx) |
 | `verify_portability.py` | Ekspor HEAD ke clone sementara, cek aset/path lokal, validasi dan syntax; `--render` menguji render ulang | ya dengan `--render` |
+| `import_local_audio.py` | Pin VO/audio hasil generator lokal sebagai track ber-hash dan provenance pada revisi job UMP; alat maintenance, bukan lampiran chat | tidak |
 
 ## Urutan satu episode
 
@@ -21,6 +22,26 @@ python3 scripts/render.py demo/explain-9x16 --project demo/hyperframes
 ```
 
 Hasil: `out/<episode>/<episode>.mp4` (di-ignore Git).
+
+## Audio lokal untuk job UMP
+
+Saat VO dibuat oleh generator lokal dan bukan dikirim sebagai lampiran Telegram, jangan
+menyebutnya `Telegram DM audio attachment`. Simpan audio sendiri di
+`<DATA_ROOT>/imports/<nama>.m4a` (direktori mode 700, file mode 600), catat SHA-256 dan
+generator/model sebenarnya, lalu jalankan dari root repo:
+
+```bash
+PYTHONPATH=. python3 -m scripts.import_local_audio \
+  --root "$HOME/.hermes/ump" --job-id '<job-id>' --rev '<rev>' \
+  --source-name '<nama>.m4a' --track-id voice --kind voice \
+  --sha256 '<sha256-file>' --provenance 'Piper <voice-id>, local generation'
+```
+
+Hasilnya adalah **revisi baru** dengan `audio_library`, bukan video yang sudah dimux.
+`write_composition` harus mem-pin `blob_ref` itu dalam `audio_tracks`, mengaktifkan
+`audio_enabled`, dan render ulang lewat `ump_render`. Buktikan audio stream dan hash
+source bundle pada run tersebut; jangan menyatakan word timing/ASS/speech anchor lulus
+jika naskah yang disetujui dan timeline provider belum ada.
 
 ## Opsi penting
 
