@@ -679,7 +679,7 @@ def _stage_action(store, job, rev, action, target, payload):
         if 'brand' not in current:
             template = json.loads((ROOT / 'templates/episode/episodes/_contoh/brand.json').read_text(encoding='utf-8'))
             template['style_id'] = style
-            store.revise(job, rev, {'brand': template})
+            store.revise(job, rev, {'brand': template, 'style_id': style})
             rev = _current_rev(store, job)
         else:
             store.revise(job, rev, {'style_id': style})

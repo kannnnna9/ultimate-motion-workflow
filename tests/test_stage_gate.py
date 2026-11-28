@@ -1,3 +1,4 @@
+import json
 import tempfile
 import unittest
 from pathlib import Path
@@ -62,6 +63,26 @@ class StageGateTests(unittest.TestCase):
         job_id = self.store.create("topik")["job_id"]
         with self.assertRaisesRegex(DomainError, "STAGE_ORDER"):
             self._call("select_style", job_id=job_id, rev=1, style_id="dark-editorial")
+
+    def test_select_style_without_existing_brand_publishes_style_decision(self):
+        job_id = self.store.create("topik")["job_id"]
+        self.store.advance(job_id, 1, "set_brief", expect="intake", to="brief_draft")
+        self.store.advance(job_id, 1, "approve", expect="brief_draft", to="brief_approved")
+        self.store.advance(job_id, 1, "research", expect="brief_approved", to="research_draft")
+        self.store.advance(job_id, 1, "approve", expect="research_draft", to="research_approved")
+        selected = self._call("select_style", job_id=job_id, rev=1, style_id="minimal-explainer")
+        payload = self.store.get_revision_payload(job_id, selected["rev"])
+        self.assertEqual(payload["brand"]["style_id"], "minimal-explainer")
+        self.assertEqual(payload["style_id"], "minimal-explainer")
+        from ump_core.worker import execute_run
+        run = self.store.claim(job_id, selected["rev"], "style_decision")
+        result = execute_run(self.store, run["run_id"])
+        self.assertIsNotNone(result)
+        assert result is not None
+        self.assertEqual(result["status"], "finished", result.get("error"))
+        artifact = next(a for a in self.store.get(job_id)["artifacts"] if a["id"] == result["artifact_id"])
+        self.assertEqual(json.loads((self.store.root / artifact["path"]).read_text()),
+                         {"style_id": "minimal-explainer"})
 
     def test_unknown_action_is_invalid(self):
         job_id = self.store.create("topik")["job_id"]

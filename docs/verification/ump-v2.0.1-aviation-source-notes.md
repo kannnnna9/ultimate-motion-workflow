@@ -1,6 +1,6 @@
 # Sumber primer kandidat — benchmark explainer mengapa pesawat bisa terbang
 
-Status: brief rev3/artefak `UUaOrytILISHwruT` disetujui dari pesan operator (approval DB terkait rev3/artifact; message ID `25678`). Research tercatat di job `SLgxFNn2nhjmqC4Y` rev4 dan di-snapshot sebagai artefak `tWKm7z9_8EuVVNA3` / run `t7gQfjCk0nfoOVHK`, dengan 5 sumber NASA Glenn/FAA. **Research draft belum disetujui.** Rev2 bertopik pesisir tetap immutable dan tidak aktif.
+Status: brief rev3/artefak `UUaOrytILISHwruT` dan research rev4/artefak `tWKm7z9_8EuVVNA3` disetujui dari **dua pesan operator yang berbeda** (approval DB masing-masing mengikat revisi dan artefak). Research tercatat dengan 5 sumber NASA Glenn/FAA. Style `minimal-explainer` dipilih rev5, metadata style dipulihkan rev6, dan naskah enam beat/7 cue rev7 adalah artefak `hWlp18-YhGQaFkz_`/run `udsD5W-9qpsxE9fd`; **naskah masih draft, belum disetujui**. Rev2 pesisir tetap immutable/tidak aktif.
 
 | ID | Sumber primer | Klaim yang didukung | Batasan |
 | --- | --- | --- | --- |
@@ -18,4 +18,4 @@ Status: brief rev3/artefak `UUaOrytILISHwruT` disetujui dari pesan operator (app
 5. Dalam penerbangan lurus stabil, lift dan berat dapat seimbang, begitu pula dorong dan hambat (`nasa_four_forces`, `faa_aerodynamics`).
 6. Ringkas: dorong mempertahankan gerak, sayap menghasilkan lift utama; jangan pakai mitos “udara atas/bawah harus bertemu serentak” (`nasa_four_forces`, `nasa_lift`).
 
-Ini rancangan enam beat untuk *naskah nanti*, bukan naskah atau approval riset. Lima sumber di atas sudah tercatat di artefak research rev4; langkah berikutnya perlu persetujuan operator pada artefak research itu, baru pemilihan style.
+Enam poin di atas adalah acuan riset untuk naskah rev7, **bukan salinan verbatim naskah**. Naskah rev7 masih draft. Lima sumber tercatat dalam artefak research rev4 dan disetujui dari pesan operator terpisah. Langkah berikutnya perlu persetujuan operator pada artefak naskah `hWlp18-YhGQaFkz_`; waktu cue masih estimasi sampai pengukuran VO asli.
