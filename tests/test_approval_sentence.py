@@ -1,8 +1,11 @@
 import json
 import os
+import subprocess
+import sys
 import tempfile
 import time
 import unittest
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from unittest import mock
 
@@ -181,6 +184,8 @@ class SentenceApprovalTests(unittest.TestCase):
             "Kalau menurutku setuju, berarti lanjut ya",
             "sepertinya setuju",
             "mungkin lanjut",
+            "setuju, tapi cek satu bagian dulu",
+            "oke, namun masih ada masalah",
         ):
             with self.subTest(text=text):
                 verdict, _ = tools.classify_approval(text, awaiting="brief")
@@ -193,11 +198,12 @@ class SentenceApprovalTests(unittest.TestCase):
         self.store.advance(job_id, 1, "set_brief", expect="intake", to="brief_draft")
         return job_id, self.store.get(job_id)["rev"]
 
-    def test_sentence_approval_inside_a_turn_is_honoured(self):
+    def test_turn_memory_alone_cannot_approve_without_inbound_evidence(self):
         job_id, rev = self._job_awaiting_brief()
-        op = mock.patch.object(tools, "_turn_operator_text", lambda: "ya setujui brief-nya")
-        with op:
-            self.assertEqual(tools._authorization("brief", job_id, rev), "ok")
+        with mock.patch.object(tools, "_EVENTS", {"__operator_text__": "ya setujui brief-nya"}):
+            with self.assertRaises(DomainError) as caught:
+                tools._authorization("brief", job_id, rev)
+        self.assertEqual(caught.exception.code, "APPROVAL_UNCLEAR")
 
     def test_inbound_hook_records_a_plain_approval_sentence(self):
         """The hook must capture "Setuju", not only the exact UMP APPROVE command.
@@ -206,11 +212,14 @@ class SentenceApprovalTests(unittest.TestCase):
         sentence classifier downstream never received the operator's message and
         every short approval failed with APPROVAL_UNCLEAR.
         """
-        for text in ("Setuju", "Oke", "Gas", "setuju", "gas lanjut"):
+        for i, text in enumerate(("Setuju", "Oke", "Gas", "setuju", "gas lanjut")):
             with self.subTest(text=text):
                 tools._EVENTS.clear()
-                tools.inbound(_make_event(text, "4242"), _make_gateway())
-                self.assertEqual(tools._turn_operator_text(), text)
+                key = f"892369397:892369397:{i + 4242}"
+                with mock.patch.object(tools, "_home", return_value=Path(self.tmp.name)):
+                    tools.inbound(_make_event(text, str(i + 4242)), _make_gateway())
+                    self.assertEqual(json.loads(tools._command_path().read_text())[key]["sentence"], text)
+                self.assertNotIn("__operator_text__", tools._EVENTS)
 
     def test_inbound_hook_still_ignores_non_text_and_media(self):
         """Widening the hook must not make stickers, photos or empty edits approve."""
@@ -222,19 +231,25 @@ class SentenceApprovalTests(unittest.TestCase):
         for event in cases:
             with self.subTest(event=event.message_id):
                 tools._EVENTS.clear()
-                tools.inbound(event, _make_gateway())
-                self.assertEqual(tools._turn_operator_text(), "")
+                with mock.patch.object(tools, "_home", return_value=Path(self.tmp.name)):
+                    tools.inbound(event, _make_gateway())
+                    self.assertNotIn(f"892369397:892369397:{getattr(event, 'message_id')}",
+                                     tools._read_commands())
 
     def test_ambiguous_turn_text_raises_a_question_not_a_denial(self):
         job_id, rev = self._job_awaiting_brief()
-        with mock.patch.object(tools, "_turn_operator_text", lambda: "setujui?"):
+        with mock.patch.object(tools, "_home", return_value=Path(self.tmp.name)):
+            tools._remember_command((Path(self.tmp.name), "42", "42", "ambiguous"),
+                                    "setujui?", time.monotonic())
             with self.assertRaises(DomainError) as caught:
                 tools._authorization("brief", job_id, rev)
         self.assertEqual(caught.exception.code, "APPROVAL_UNCLEAR")
 
     def test_approval_for_a_different_stage_is_refused(self):
         job_id, rev = self._job_awaiting_brief()
-        with mock.patch.object(tools, "_turn_operator_text", lambda: "setuju naskahnya"):
+        with mock.patch.object(tools, "_home", return_value=Path(self.tmp.name)):
+            tools._remember_command((Path(self.tmp.name), "42", "42", "other-stage"),
+                                    "setuju naskahnya", time.monotonic())
             with self.assertRaises(DomainError) as caught:
                 tools._authorization("brief", job_id, rev)
         self.assertIn(caught.exception.code, ("APPROVAL_UNCLEAR", "EXPLICIT_APPROVAL_REQUIRED"))
@@ -289,7 +304,6 @@ class SentenceApprovalTests(unittest.TestCase):
             # setUp stubs the gateway away; this test is about the real lookup.
             from gateway.session_context import get_session_env
             with mock.patch.object(tools, "_EVENTS", {}), \
-                    mock.patch.object(tools, "_turn_operator_text", lambda: ""), \
                     mock.patch.object(tools, "_event_key",
                                       lambda: (tools._home(), "42", "42", "9001")):
                 self.assertEqual(tools._authorization("brief", job_id, rev), "ok")
@@ -308,18 +322,12 @@ class SentenceApprovalTests(unittest.TestCase):
                                              "HERMES_SESSION_MESSAGE_ID": "9002"}):
             tools._remember_command((tools._home(), "42", "42", "9002"),
                                     f"UMP APPROVE {job_id} {rev} preview {artifact_id}", time.monotonic())
-            with mock.patch.object(tools, "_EVENTS", {}), \
-                    mock.patch.object(tools, "_turn_operator_text", lambda: ""):
+            with mock.patch.object(tools, "_EVENTS", {}):
                 with self.assertRaises(DomainError):
                     tools._authorization("brief", job_id, rev)
 
     def test_inbound_hook_records_operator_text_without_crashing(self):
-        """The hook mixes stamps and the turn text in one dict; it must survive both.
-
-        Regression: the prune loop did `now - v[0]` over every value, so the
-        first plain text message raised TypeError and no later approval could
-        ever be recorded.
-        """
+        """Unrelated text is discarded; a later explicit command is retained."""
         from types import SimpleNamespace
         from gateway.platforms.event import MessageType
 
@@ -343,10 +351,117 @@ class SentenceApprovalTests(unittest.TestCase):
     def test_model_generated_text_cannot_approve_itself(self):
         """Only the operator's inbound message is evidence, never assistant text."""
         job_id, rev = self._job_awaiting_brief()
-        with mock.patch.object(tools, "_turn_operator_text", lambda: ""):
+        with mock.patch.object(tools, "_EVENTS", {"__operator_text__": "Setuju"}):
             with self.assertRaises(DomainError) as caught:
                 tools._authorization("brief", job_id, rev)
         self.assertIn(caught.exception.code, ("APPROVAL_UNCLEAR", "EXPLICIT_APPROVAL_REQUIRED"))
+
+
+class CrossProcessApprovalTests(unittest.TestCase):
+    """Inbound and native tool calls may live in separate interpreters."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.home = Path(self.tmp.name) / "profile"
+        self.root = self.home / "ump"
+        self.store = JobStore(self.root)
+        self.job = self.store.create("approval integration", mode="directed")["job_id"]
+        self.store.advance(self.job, 1, "set_brief", expect="intake", to="brief_draft")
+        brief = self.root / "runs" / "run_approval_001" / "brief.json"
+        brief.parent.mkdir(parents=True)
+        brief.write_text('{"brief":"An immutable brief for this test"}', encoding="utf-8")
+        self.artifact = self.store.add_artifact(self.job, 1, "brief", brief)["id"]
+        self.message_id = "9001"
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def inbound(self, text):
+        with mock.patch.object(tools, "_home", return_value=self.home):
+            event = _make_event(text, self.message_id)
+            setattr(event, "message_type", "text")  # serialized gateway value
+            tools.inbound(event, _make_gateway())
+
+    def approve_in_new_process(self, *, stage="brief", rev=1, job=None, artifact=None):
+        env = {**os.environ, "HERMES_HOME": str(self.home),
+               "HERMES_SESSION_PLATFORM": "telegram", "HERMES_SESSION_CHAT_TYPE": "dm",
+               "HERMES_SESSION_CHAT_ID": "892369397", "HERMES_SESSION_USER_ID": "892369397",
+               "HERMES_SESSION_MESSAGE_ID": self.message_id}
+        payload = {"job_id": job or self.job, "rev": rev, "stage": stage,
+                   "artifact_id": artifact or self.artifact}
+        code = ("import json, sys; from ump_core import tools; "
+                "from ump_core.jobs import DomainError, JobStore; from pathlib import Path; "
+                "\ntry:\n print(json.dumps(tools._job(JobStore(Path(sys.argv[1])), "
+                "'approve', json.loads(sys.argv[2]))))\nexcept DomainError as e:\n "
+                "print(e.code); sys.exit(3)")
+        return subprocess.run([sys.executable, "-c", code, str(self.root), json.dumps(payload)],
+                              env=env, capture_output=True, text=True, timeout=30)
+
+    def test_plain_sentence_approves_once_across_processes(self):
+        self.inbound("Setuju")
+        first = self.approve_in_new_process()
+        self.assertEqual(first.returncode, 0, first.stdout + first.stderr)
+        self.assertEqual(self.store.get(self.job)["stage"], "brief_approved")
+        with self.store._db() as db:
+            self.assertEqual(db.execute("SELECT count(*) FROM approvals WHERE job_id=?",
+                                        (self.job,)).fetchone()[0], 1)
+        second = self.approve_in_new_process()
+        self.assertNotEqual(second.returncode, 0, second.stdout + second.stderr)
+        self.assertIn("APPROVAL_UNCLEAR", second.stdout)
+
+    def test_wrong_stage_and_nonaffirmative_are_not_approval(self):
+        self.inbound("setuju naskahnya")
+        wrong = self.approve_in_new_process()
+        self.assertNotEqual(wrong.returncode, 0, wrong.stdout + wrong.stderr)
+        self.assertEqual(self.store.get(self.job)["stage"], "brief_draft")
+        self.message_id = "9002"
+        self.inbound("Bisa perbaiki dulu?")
+        negative = self.approve_in_new_process()
+        self.assertNotEqual(negative.returncode, 0, negative.stdout + negative.stderr)
+        self.assertEqual(self.store.get(self.job)["stage"], "brief_draft")
+
+    def test_expired_message_cannot_authorize(self):
+        self.inbound("Setuju")
+        path = self.root / "approvals.json"
+        data = json.loads(path.read_text())
+        entry = next(iter(data.values()))
+        entry["at"] = time.monotonic() - 601
+        path.write_text(json.dumps(data))
+        expired = self.approve_in_new_process()
+        self.assertIn("APPROVAL_UNCLEAR", expired.stdout)
+        self.assertEqual(self.store.get(self.job)["stage"], "brief_draft")
+
+    def test_wrong_artifact_does_not_consume_the_message(self):
+        research = self.root / "runs" / "run_approval_002" / "research.json"
+        research.parent.mkdir(parents=True)
+        research.write_text('{"sources":[]}', encoding="utf-8")
+        wrong_id = self.store.add_artifact(self.job, 1, "research", research)["id"]
+        self.inbound("Setuju")
+        wrong = self.approve_in_new_process(artifact=wrong_id)
+        self.assertIn("INVALID_APPROVAL", wrong.stdout)
+        self.assertEqual(self.store.get(self.job)["stage"], "brief_draft")
+        right = self.approve_in_new_process()
+        self.assertEqual(right.returncode, 0, right.stdout + right.stderr)
+
+    def test_unauthorized_and_non_dm_messages_leave_no_evidence(self):
+        with mock.patch.object(tools, "_home", return_value=self.home):
+            event = _make_event("Setuju", self.message_id)
+            tools.inbound(event, type("Gateway", (), {
+                "_is_user_authorized_for_source": lambda *args, **kwargs: False,
+            })())
+            self.assertEqual(tools._read_commands(), {})
+            setattr(getattr(event, "source"), "chat_type", "group")
+            tools.inbound(event, _make_gateway())
+            self.assertEqual(tools._read_commands(), {})
+
+    def test_two_tool_processes_cannot_spend_one_approval(self):
+        self.inbound("Setuju")
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            results = list(pool.map(lambda _: self.approve_in_new_process(), range(2)))
+        self.assertEqual(sorted(result.returncode for result in results), [0, 3],
+                         [(result.stdout, result.stderr) for result in results])
+        self.assertIn("APPROVAL_UNCLEAR", "".join(result.stdout for result in results))
+        self.assertEqual(self.store.get(self.job)["stage"], "brief_approved")
 
 
 if __name__ == "__main__":

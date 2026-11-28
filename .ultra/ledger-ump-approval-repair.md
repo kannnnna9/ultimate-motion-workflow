@@ -1,0 +1,5 @@
+# ledger — plan: docs/ultra/plans/2026-11-28-ump-approval-repair.md
+Task 1: complete (cross-process test RED: APPROVAL_UNCLEAR; GREEN: `test_approval_sentence.py` 33 OK). Ruling: gateway message_type may be enum or serialized `text` — match both, or live chat still bypasses the hook; cost if wrong: uncommon event classes may be rejected closed.
+Task 2: complete (`test_approval_sentence.py` 33 OK; `test_audio_tools.py` 6 OK; M4 operator-command tests 4 OK). One-use evidence is consumed under an interprocess lock only after JobStore.approve commits. Input text lives in the per-message record, not `_EVENTS`, and diagnostic raw-text logging has been removed.
+Task 3: local verification so far (`UMP_BROWSER=1 UMP_SANDBOX_TESTS=1` 487 OK, skipped=2 before the final extra test; `scripts/check.py` HASIL: SIAP; both recorder syntax checks and `git diff --check` exit 0). Final suite, isolated install/read-back and production live DM verification still pending; production install requires explicit operator go-ahead.
+Ruling: keep v2.0.0 tag immutable; repair on a separate local branch first — if wrong, a later patch release can be renamed before publication.
