@@ -1,7 +1,7 @@
 # UMP approval evidence repair — implementation plan
 
 **Goal:** one authorized inbound DM approval can advance exactly one matching job/revision/stage/artifact even when the gateway hook and UMP tool execute in different processes; no model-generated approval is accepted.
-**Architecture:** preserve the existing `approvals.json` record keyed by chat/user/message ID. Store only short affirmative sentences and explicit commands from authorized inbound Telegram DMs, then validate against the current tool call and atomically consume the message after `JobStore.approve` succeeds while holding an interprocess lock. Do not treat global process memory or copied chat history as authorization.
+**Architecture:** preserve the existing `approvals.json` record keyed by chat/user/message ID. Classify short affirmative sentences and parse exact commands from authorized inbound Telegram DMs; persist only decision/stage or command fields, never the original text. Validate against the current tool call and atomically consume the message after `JobStore.approve` succeeds while holding an interprocess lock. Do not treat global process memory or copied chat history as authorization.
 **Tech stack:** Python stdlib `fcntl`, JSON, `unittest`, existing `JobStore`.
 **Spec:** `docs/ultra/specs/2026-11-25-ump-v2.0-master-blueprint.md` §§ ADR-007, G1.
 
@@ -16,7 +16,7 @@
 2. One message cannot approve two different jobs, and concurrent processes cannot claim it twice.
 3. Wrong revision/artifact/stage or stale record cannot succeed; failure does not advance the job.
 4. Explicit command and audio attachment paths still work.
-5. No sensitive text is logged; only affirmative text persists with bounded TTL.
+5. No sensitive text is logged or stored as new evidence; only classified fields persist with bounded TTL.
 
 ### Task 1: cross-process positive and negative tests
 **Files:** modify `tests/test_approval_sentence.py`.
@@ -26,8 +26,8 @@
 
 ### Task 2: persistent one-use evidence
 **Files:** modify `ump_core/tools.py`, `tests/test_approval_sentence.py`.
-**Interfaces:** `_claimed_command(key,expected,*,stage,now)` validates an exact command or an affirmative sentence for the one requested stage; `_approval_claim(key)` serializes read/check, `store.approve`, and consume.
-- [ ] Persist only authorized affirmative sentences in `inbound`; preserve explicit command recording. Add owned-file interprocess lock, nonnegative TTL, and one-use consume after successful database approval.
+**Interfaces:** `_claimed_command(expected, job_id, rev, *, consume)` validates the current message against one requested command/artefact; `_command_lock()` serializes read/check, `store.approve`, and consume.
+- [ ] Persist only classified affirmative stage or parsed command fields in `inbound`; preserve compatibility with still-valid legacy records. Add owned-file interprocess lock, nonnegative TTL, and one-use consume after successful database approval.
 - [ ] Remove approval fallback from `_EVENTS`/`_turn_operator_text`; keep audio attachment authorization unchanged. Remove inbound raw-text diagnostic logger.
 - [ ] Run focused approval/audio tests; expect all OK and no raw-text log in isolated test root.
 

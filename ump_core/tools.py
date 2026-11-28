@@ -252,13 +252,16 @@ def _remember_command(key, text, now):
     match = _APPROVAL.fullmatch(compact)
     unlock = _UNLOCK.fullmatch(compact)
     if match:
-        record = {'command': compact, 'job': match.group(1), 'rev': int(match.group(2)),
+        record = {'kind': 'approve', 'job': match.group(1), 'rev': int(match.group(2)),
                   'stage': match.group(3), 'artifact': match.group(4), 'at': now}
     elif unlock:
-        record = {'command': compact, 'job': unlock.group(1), 'rev': int(unlock.group(2)),
+        record = {'kind': 'unlock', 'job': unlock.group(1), 'rev': int(unlock.group(2)),
                   'scope': unlock.group(3), 'at': now}
-    elif len(compact.encode('utf-8')) <= 256 and classify_approval(compact, awaiting=None)[0] == 'approve':
-        record = {'sentence': compact, 'at': now}
+    elif len(compact.encode('utf-8')) <= 256:
+        verdict, stage = classify_approval(compact, awaiting=None)
+        if verdict != 'approve':
+            return
+        record = {'kind': 'sentence', 'stage': stage, 'at': now}
     else:
         return
     with _command_lock():
@@ -285,9 +288,20 @@ def _claimed_command(expected, job_id, rev, *, consume=True):
         age = time.monotonic() - entry['at']
         if not 0 <= age <= 600:
             return False
-        approval = _APPROVAL.fullmatch(expected)
-        if ('sentence' in entry and isinstance(entry['sentence'], str)
-                and approval and 'command' not in entry):
+        approval, unlock = _APPROVAL.fullmatch(expected), _UNLOCK.fullmatch(expected)
+        kind = entry.get('kind')
+        if kind == 'sentence' and approval:
+            matches = entry.get('stage') in (None, approval.group(3))
+        elif kind == 'approve' and approval:
+            matches = (entry.get('job') == job_id and entry.get('rev') == int(approval.group(2))
+                       and entry.get('stage') == approval.group(3)
+                       and entry.get('artifact') == approval.group(4))
+        elif kind == 'unlock' and unlock:
+            matches = (entry.get('job') == job_id and entry.get('rev') == int(unlock.group(2))
+                       and entry.get('scope') == unlock.group(3))
+        elif ('sentence' in entry and isinstance(entry['sentence'], str)
+              and approval and 'command' not in entry):
+            # Still accept evidence recorded before the parsed-only upgrade.
             verdict, stage = classify_approval(entry['sentence'], awaiting=approval.group(3))
             matches = verdict == 'approve' and stage == approval.group(3)
         else:
@@ -298,7 +312,7 @@ def _claimed_command(expected, job_id, rev, *, consume=True):
                        and entry.get('artifact') == approval.group(4))
         elif not matches and expected in {'brief', 'research', 'naskah', 'style', 'storyboard', 'script_style', 'preview'}:
             matches = entry.get('job') == job_id and entry.get('stage') == expected
-        if not matches or (rev is not None and 'command' in entry and entry.get('rev') != rev):
+        if not matches or (rev is not None and 'rev' in entry and entry['rev'] != rev):
             return False
         if consume:
             del data[stamp]

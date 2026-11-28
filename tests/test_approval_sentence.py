@@ -218,7 +218,9 @@ class SentenceApprovalTests(unittest.TestCase):
                 key = f"892369397:892369397:{i + 4242}"
                 with mock.patch.object(tools, "_home", return_value=Path(self.tmp.name)):
                     tools.inbound(_make_event(text, str(i + 4242)), _make_gateway())
-                    self.assertEqual(json.loads(tools._command_path().read_text())[key]["sentence"], text)
+                    record = json.loads(tools._command_path().read_text())[key]
+                    self.assertEqual((record["kind"], record["stage"]), ("sentence", None))
+                    self.assertNotIn(text, tools._command_path().read_text())
                 self.assertNotIn("__operator_text__", tools._EVENTS)
 
     def test_inbound_hook_still_ignores_non_text_and_media(self):
@@ -301,6 +303,7 @@ class SentenceApprovalTests(unittest.TestCase):
                                              "HERMES_SESSION_MESSAGE_ID": "9001"}):
             tools._remember_command((tools._home(), "42", "42", "9001"),
                                     f"UMP APPROVE {job_id} {rev} brief {artifact_id}", time.monotonic())
+            self.assertNotIn("UMP APPROVE", tools._command_path().read_text())
             # setUp stubs the gateway away; this test is about the real lookup.
             from gateway.session_context import get_session_env
             with mock.patch.object(tools, "_EVENTS", {}), \
@@ -325,6 +328,34 @@ class SentenceApprovalTests(unittest.TestCase):
             with mock.patch.object(tools, "_EVENTS", {}):
                 with self.assertRaises(DomainError):
                     tools._authorization("brief", job_id, rev)
+
+    def test_unlock_evidence_uses_parsed_fields_without_raw_command(self):
+        job_id, rev = self._job_awaiting_brief()
+        command = f"UMP UNLOCK {job_id} {rev} preview"
+        key = (Path(self.tmp.name), "42", "42", "9011")
+        with mock.patch.object(tools, "_home", lambda: Path(self.tmp.name)), \
+                mock.patch.object(tools, "_event_key", lambda: key):
+            tools._remember_command(key, command, time.monotonic())
+            self.assertNotIn("UMP UNLOCK", tools._command_path().read_text())
+            self.assertTrue(tools._claimed_command(command, job_id, rev))
+            self.assertFalse(tools._claimed_command(command, job_id, rev))
+
+    def test_legacy_raw_evidence_is_usable_once_during_upgrade(self):
+        job_id, rev = self._job_awaiting_brief()
+        artifact = "wBPkfJYBn3wOCRHd"
+        expected = f"UMP APPROVE {job_id} {rev} brief {artifact}"
+        for message_id, entry in (
+            ("9012", {"sentence": "Setuju brief", "at": time.monotonic()}),
+            ("9013", {"command": expected, "job": job_id, "rev": rev,
+                      "stage": "brief", "artifact": artifact, "at": time.monotonic()}),
+        ):
+            with self.subTest(message_id=message_id), \
+                    mock.patch.object(tools, "_home", lambda: Path(self.tmp.name)), \
+                    mock.patch.object(tools, "_event_key", lambda: (Path(self.tmp.name), "42", "42", message_id)):
+                with tools._command_lock():
+                    tools._write_commands({f"42:42:{message_id}": entry})
+                self.assertTrue(tools._claimed_command(expected, job_id, rev))
+                self.assertFalse(tools._claimed_command(expected, job_id, rev))
 
     def test_inbound_hook_records_operator_text_without_crashing(self):
         """Unrelated text is discarded; a later explicit command is retained."""
@@ -453,6 +484,15 @@ class CrossProcessApprovalTests(unittest.TestCase):
             setattr(getattr(event, "source"), "chat_type", "group")
             tools.inbound(event, _make_gateway())
             self.assertEqual(tools._read_commands(), {})
+
+    def test_inbound_does_not_persist_operator_text(self):
+        phrase = "Setuju brief"
+        with mock.patch.object(tools, "_home", return_value=self.home):
+            tools.inbound(_make_event(phrase, self.message_id), _make_gateway())
+            recorded = tools._read_commands()
+        self.assertEqual(len(recorded), 1)
+        self.assertNotIn(phrase, (self.root / "approvals.json").read_text())
+        self.assertFalse((self.root / "ump-hook.log").exists())
 
     def test_two_tool_processes_cannot_spend_one_approval(self):
         self.inbound("Setuju")
