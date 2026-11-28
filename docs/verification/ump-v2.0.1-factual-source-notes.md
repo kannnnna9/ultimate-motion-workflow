@@ -1,6 +1,6 @@
 # Sumber primer kandidat — benchmark explainer perubahan garis pantai
 
-Status: catatan persiapan; **belum** menjadi artefak research UMP atau persetujuan operator. Jangan mengutip sebagai bukti benchmark sampai dimasukkan ke job/revisi yang benar dan disetujui.
+Status: **DIGANTIKAN** oleh permintaan operator mengganti topik ke “mengapa pesawat bisa terbang” pada job `SLgxFNn2nhjmqC4Y` rev3. Catatan ini hanya histori persiapan rev2, **bukan** research UMP atau approval; jangan dipakai untuk naskah/benchmark aktif. Sumber baru: `docs/verification/ump-v2.0.1-aviation-source-notes.md`.
 
 | ID | Penerbit/sumber | Klaim yang didukung | Batasan |
 | --- | --- | --- | --- |
