@@ -107,7 +107,7 @@ Operator menonton keempat MP4 pada 1× dan menyatakan visual sudah meningkat, de
 | story rev 3 | 1350 | 45.000 s | 0.00 s | 441 |
 | ad rev 4 | 450 | 15.000 s | 0.20 s | 410 |
 
-Semua masih di bawah ambang 0.5 s untuk hold tak sengaja. Ad membaik dari 0.63 s menjadi 0.20 s.
+Opening, story, dan ad di bawah ambang 0.5 s; explainer masih memiliki hold terukur 1.00 s pada akhir beat/wipe yang saat itu dinilai disengaja. Ad membaik dari 0.63 s menjadi 0.20 s. Jangan menyebut semua benchmark di bawah 0.5 s.
 
 ### Regresi setelah perbaikan
 
@@ -122,3 +122,14 @@ Semua masih di bawah ambang 0.5 s untuk hold tak sengaja. Ad membaik dari 0.63 s
 ## Next
 
 Putaran kedua sudah dijalankan atas umpan balik operator. Yang menunggu: tontonan 1× ulang untuk tiga video yang diperbaiki plus explainer ber-VO, lalu keputusan apakah M5 layak jadi kandidat rilis atau butuh putaran ketiga.
+
+## Addendum kandidat v2.0.1 — VO lokal kini masuk JobStore (2026-11-28)
+
+Catatan T1–T5 di atas adalah bukti historis rev4, bukan klaim bahwa jalur audio/naskah/fakta sudah terpenuhi. Mutasi baru tidak menimpa rev4. Sebelum mutasi, job dan SQLite dicadangkan ke `~/.hermes/backups/ump-v2.0.1-benchmark-20261128-1640` (backup read-back rev4/preview).
+
+- `vyZCxi1ewM4Rsp9_` rev5 mencatat VO Piper lokal dalam `audio_library` dengan SHA-256 `fee0225fae3285f850c9b86c66a7df71d2fe38ec3782ab1de7bf58a0ec5aba7e`, format AAC/m4a, 30.000 ms, provenance generator nyata; bukan lampiran Telegram. Rev6 mem-pin track itu dalam `audio_tracks`, `audio_enabled=true`, dan HTML tetap SHA-256 `af2d1512f79821ca60cef57c2f3baba683f5cc1b64c86598c79d8e4cb0a80e32`.
+- Render worker biasa: run `EDOgzuZwWqeQADz8`, status `finished`, artefak `tLFFi8Gus7G_IIw8`, `runs/EDOgzuZwWqeQADz8/preview.mp4` **3.891.680 B**, SHA-256 `33ec3ec462dc9b91b23a67a5d11808e20ca077535d1b3f4996eb426c491b8c09`. ffprobe: H.264 1080×1920, 30/1 fps, 900 frame/30.000 s; AAC stereo 48 kHz/30.000 s. Decode audio ke PCM mono 16 kHz berhasil, 958.464 B, RMS 2873.45, 44.8 % sampel tak nol.
+- `source.zip` SHA-256 `38b78ccba987089241c7eb50191acbdb5847e4bb56f66166e37fae2fab4d68fe`; `manifest.json` mencatat `audio/voice.m4a` tepat 338.259 B dan SHA yang sama dengan sumber privat. `project.json` menyatakan `audio_enabled=true`, `subtitle_mode=none`, `subtitles_enabled=false`, `draws_speech_text=true`, `speech_anchors=[]`, dan `rights_status=unverified`.
+- Audit visual memakai frame MP4 *terdekode*, bukan screenshot HTML. Enam mid-beat (2.5–27.5 s) memperlihatkan urutan pantai → garis pesisir → peta → dermaga → pasir/cangkang → orang. Dua rangkaian 1.2–4.2 s dan 16–19 s memperlihatkan garis pantai/perahu/dermaga berpindah antar-frame, bukan sekadar kartu teks yang memudar. Sampel tepat di batas 5 s tampak gelap karena transisi; inspeksi 2.5 s sesudahnya menunjukkan scene utuh. Ini belum menggantikan playback 1× operator.
+
+**Tetap terbuka:** VO/track faktual belum punya research yang disetujui; klaim lokasi “Lombok” dan pelabuhan lama belum disertai sumber. Tidak ada provider word-timing, speech anchor, atau subtitle ASS/web independen pada rev6; teks di kanvas bukan pengganti ketiganya. Job faktual baru `SLgxFNn2nhjmqC4Y` rev2 sudah punya brief artefak `bmRqkPD4qkbMlTNv` tetapi menunggu approval operator sebelum research → style → naskah. Suite kandidat sesudah perubahan: 494 tes OK (skipped=2); `scripts/check.py` HASIL: SIAP. **Jangan tandai benchmark B/G10 lengkap atau rilis v2.0.1 sebelum gate itu benar-benar ditutup.**

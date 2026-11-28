@@ -29,20 +29,22 @@ Jangan baca rilis ini sebagai "semuanya beres":
 hermes plugins install kannnnna9/ultimate-motion-workflow --enable --force
 ```
 
-Data lama tidak dimigrasi: `~/.hermes/ump` tetap dibaca apa adanya. Job v1 masih bisa dibuka; komposisinya lewat jalur preset. `revision_locks`, `quality_gates`, dan `repair_chains` adalah tabel baru yang dibuat otomatis saat store pertama kali dibuka v2 — tidak ada backfill, jadi job lama tidak punya lock atau review history.
+Job v1 tetap dapat dibuka dan komposisinya lewat jalur preset. Namun klaim awal bahwa data sama sekali tidak dimigrasi **perlu koreksi**: saat store v2 dibuka, tabel baru dibuat dan skema `approvals` dapat bertambah kolom `artifact_sha256`. Tidak ada backfill lock/review untuk job lama. Simpan backup SQLite + `DATA_ROOT` sebelum upgrade karena skema yang bertambah memengaruhi rollback.
 
 **Sebelum upgrade, backup dulu** — lihat `docs/MAINTENANCE.md`. Minimum: bundle repo dan arsip `~/.hermes/ump`.
 
 ## Rollback
 
+**Perhatian erratum: jangan jalankan penggantian kode di bawah pada DATA_ROOT v2
+sebelum memulihkan backup pra-v2 atau menurunkan skema pada salinan terverifikasi.**
+Contoh perintah historis ini *bukan* prosedur rollback yang lengkap:
+
 ```bash
-cd ~/.hermes/plugins/ump && git checkout v1.6.2   # atau install ulang tag lama
-hermes plugins install kannnnna9/ultimate-motion-workflow@v1.6.2 --enable --force
+hermes plugins install kannnnna9/ultimate-motion-workflow \
+  --ref c98abae30ef729ddc77c00911878d108986d9b0f --enable --force
 ```
 
-Kalau harus balik ke v1.6.2: job yang dibuat v2 akan tetap ada di store, tapi komposisi kustomnya tidak bisa dirender preset v1 — sumber HTML-nya tidak dikenali jalur lama. Render ulang job seperti itu butuh v2. Tabel baru diabaikan oleh v1.6.2 (tidak drop, tidak error).
-
-Data di `~/.hermes/ump` **tidak** disentuh oleh upgrade maupun rollback. Yang berubah hanya kode di `~/.hermes/plugins/ump`.
+**Erratum (diverifikasi saat kandidat v2.0.1): rollback kode saja ke v1.6.2 tidak aman.** Pada salinan database v2 nyata, `approve` v1.6.2 gagal dengan `sqlite3.OperationalError: table approvals has 7 columns but 6 values were supplied`: kode lama melakukan `INSERT INTO approvals VALUES (...)` tanpa daftar kolom, sementara v2 menambah `artifact_sha256`. Gunakan backup data sebelum v2, atau migrasi skema *turun* pada salinan terisolasi yang diverifikasi sebelum mengganti kode produksi. Job komposisi kustom v2 tetap tidak bisa dirender oleh preset v1. Detail prosedur yang teruji ada di catatan v2.0.1; tidak ada tabel produksi yang dijatuhkan di sini.
 
 ## Verifikasi rilis
 
