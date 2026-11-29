@@ -377,6 +377,25 @@ class RepairTestCase(unittest.TestCase):
         with self.assertRaisesRegex(DomainError, "CREATIVE_REVIEW_REQUIRED"):
             self.store.claim(preview["job_id"], preview["rev"], "final")
 
+    def test_final_gate_revalidates_stale_passing_observation_report(self):
+        preview = self._preview()
+        report = _review(preview["run"], preview["artifact"], failures=0)
+        report["observations"][0]["status"] = "fail"
+        # Simulate a report accepted by the previous aggregation rules.
+        with self.store._db() as db:
+            db.execute("INSERT INTO quality_gates(job_id, required) VALUES (?, 1)",
+                       (preview["job_id"],))
+            db.execute("INSERT INTO quality_reviews(job_id, rev, run_id, artifact_sha256, report) "
+                       "VALUES (?, ?, ?, ?, ?)",
+                       (preview["job_id"], preview["rev"], preview["run"]["run_id"],
+                        report["binding"]["artifact_sha256"], json.dumps(report)))
+        with self.assertRaisesRegex(DomainError, "CREATIVE_REVIEW_REQUIRED"):
+            self.store.claim(preview["job_id"], preview["rev"], "final")
+        with self.store._db() as db:
+            stored = db.execute("SELECT report FROM quality_reviews WHERE job_id=?",
+                                (preview["job_id"],)).fetchone()
+        self.assertEqual(json.loads(stored["report"]), report)
+
     def test_final_gate_refuses_a_new_preview_that_has_not_been_reviewed(self):
         preview = self._preview()
         report = _review(preview["run"], preview["artifact"])

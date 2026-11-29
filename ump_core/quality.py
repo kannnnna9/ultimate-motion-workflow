@@ -441,7 +441,8 @@ def _category_status(checks: list[dict[str, Any]]) -> str:
         return "pending_review"
     statuses = [check.get("status") for check in checks if _is_blocking_check(check)]
     if not statuses:
-        return "pass"
+        # Advisory diagnostics alone do not establish that a category was reviewed.
+        return "pending_review"
     if "fail" in statuses:
         return "fail"
     if "pending_review" in statuses:
@@ -511,8 +512,13 @@ def build_review(binding: dict[str, Any], checks: list[dict[str, Any]],
             refs = refs if isinstance(refs, list) else [refs]
             evidence.extend({"observation_index": index, "reference": ref} for ref in refs)
 
-    overall = _category_status([{"status": category_reviews[name]["status"]}
-                                for name in categories])
+    # Observations are independent evidence, not decorative notes. An explicit
+    # failure must veto a positive checklist; uncertainty cannot certify quality.
+    # Optional stylistic suggestions belong in advisory checks instead.
+    overall = _category_status([
+        *({"status": category_reviews[name]["status"]} for name in categories),
+        *({"status": observation["status"]} for observation in normalized_observations),
+    ])
     return {
         "binding": {key: binding[key] for key in required},
         **category_reviews,

@@ -682,9 +682,10 @@ class JobStore:
             raise DomainError("CREATIVE_REVIEW_REQUIRED", "current preview has no bound quality report")
         actual_hash = self._artifact_sha256(run["path"])
         try:
-            report = json.loads(report_row["report"])
-        except (TypeError, ValueError) as exc:
-            raise DomainError("CREATIVE_REVIEW_REQUIRED", "stored quality report is malformed") from exc
+            report = self._validated_quality_report(json.loads(report_row["report"]))
+        except (DomainError, TypeError, ValueError) as exc:
+            raise DomainError("CREATIVE_REVIEW_REQUIRED",
+                              "stored quality report is invalid under current review rules; review preview again") from exc
         binding = report.get("binding") if isinstance(report, dict) else None
         if (report_row["artifact_sha256"] != actual_hash or not isinstance(binding, dict)
                 or binding.get("job_id") != job_id or binding.get("rev") != rev
