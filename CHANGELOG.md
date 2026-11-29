@@ -2,6 +2,18 @@
 
 Perubahan yang terlihat oleh pengguna dicatat di sini mengikuti [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) dan [Semantic Versioning](https://semver.org/).
 
+## [2.0.1] - 2026-11-29
+
+### Fixed
+- Observasi gagal atau belum pasti memengaruhi hasil quality review. Kategori yang hanya berisi advisory tetap menunggu review, dan laporan tersimpan divalidasi ulang sebelum final.
+- Repair menghitung check dan observasi terbuka serta kategori yang belum ditinjau. Check dan observasi yang mencatat masalah yang sama dapat terhitung dua kali karena belum memiliki identitas bersama.
+
+### Changed
+- Panduan motion pipeline memperjelas review aksi utama dan penggunaan metrik artikulasi sesuai konteks.
+
+### Notes
+- Pengujian render dan playback di Hermes masih diperlukan. Regresi penuh di lingkungan Codex memiliki kegagalan dan dependensi Hermes yang belum tersedia; rincian ada di PR #8.
+
 ## [2.0.0] - 2026-11-28
 
 Rilis pertama jalur komposisi kustom. Rincian lengkap, batasan yang masih terbuka, dan
