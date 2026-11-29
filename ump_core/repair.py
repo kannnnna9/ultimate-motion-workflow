@@ -44,10 +44,21 @@ def _blocking_checks(review: dict) -> list[tuple[str, int, dict]]:
 
 
 def blocking_issue_count(review: dict) -> int:
+    # Checks and observations lack a shared issue identifier, so retain both.
+    # Treating them as duplicates can hide an unrelated defect.
     issues = _blocking_checks(review)
-    if not issues and review.get("overall_status") == "fail" and not _checks(review):
+    observations = [item for item in review.get("observations", [])
+                    if isinstance(item, dict)
+                    and item.get("status") in {"fail", "pending_review"}]
+    unchecked = [category for category in _CATEGORIES
+                 if isinstance(review.get(category), dict)
+                 and review[category].get("status") == "pending_review"
+                 and not any(name == category for name, _, _ in issues)]
+    if issues or observations or unchecked:
+        return len(issues) + len(observations) + len(unchecked)
+    if review.get("overall_status") == "fail" and not _checks(review):
         return 1
-    return len(issues)
+    return 0
 
 
 def open_issues(review: dict) -> list[dict[str, Any]]:
@@ -74,6 +85,11 @@ def open_issues(review: dict) -> list[dict[str, Any]]:
                 "repair": observation.get("repair"),
                 "impact": observation.get("impact"),
             })
+    for category in _CATEGORIES:
+        section = review.get(category)
+        if (isinstance(section, dict) and section.get("status") == "pending_review"
+                and not any(name == category for name, _, _ in _blocking_checks(review))):
+            issues.append({"category": category, "status": "pending_review"})
     return issues
 
 

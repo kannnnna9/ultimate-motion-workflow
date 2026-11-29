@@ -368,6 +368,7 @@ class QualityMotionTests(unittest.TestCase):
              {"category": "motion", "status": "pass"},
              {"category": "visual", "status": "fail", "criterion": "anti_slideshow",
               "advisory": True, "evidence_ref": "anti-slide:shot-2"},
+             {"category": "visual", "status": "pass", "criterion": "focal_point"},
              {"category": "editorial", "status": "pass", "criterion": "composition"}],
             [],
         )
@@ -440,7 +441,8 @@ class QualityMotionTests(unittest.TestCase):
             {"job_id": "job-1", "rev": 3, "run_id": "run-9",
              "artifact_sha256": "a" * 64},
             [{"category": "visual", "status": "pass", "criterion": "suggested rhythm",
-              "requires_playback": True, "advisory": True}],
+              "requires_playback": True, "advisory": True},
+             {"category": "visual", "status": "pass", "criterion": "focal_point"}],
             [],
         )
         self.assertEqual(review["visual"]["status"], "pass")
