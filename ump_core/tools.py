@@ -756,6 +756,7 @@ def _job(store, action, payload):
         'create': (('brief',), ('mode', 'requirements')), 'get': (('job_id',), ('run_id',)),
         'write_composition': (('job_id', 'rev', 'value'), ()),
         'import_audio': (('job_id', 'rev', 'track_id', 'kind'), ()),
+        'synthesize_voice': (('job_id', 'rev', 'track_id', 'text'), ()),
         'revise': (('job_id', 'rev'), ('patch', 'import_voice')),
         'annotate': (('job_id', 'rev', 't_ms', 'text'), ('cue_id',)),
         'approve': (('job_id', 'rev', 'stage', 'artifact_id'), ()),
@@ -863,6 +864,54 @@ def _job(store, action, payload):
                 'media_type': probe['media_type'], 'codec': probe['codec'],
                 'duration_ms': probe['duration_ms'], 'sample_rate': probe['sample_rate'],
                 'channels': probe['channels'], 'provenance': 'Telegram DM audio attachment',
+                'rights_status': 'unverified',
+            }
+            updated_library = validate_audio_library([*library, record])
+            revised = store.revise(job, rev, {'audio_library': updated_library})
+            return {**revised, 'audio_library': updated_library}
+        except Exception:
+            blob_path.unlink(missing_ok=True)
+            raise
+    if action == 'synthesize_voice':
+        track_id = payload['track_id']
+        text = payload.get('text')
+        if (not isinstance(track_id, str) or not re.fullmatch(r'[a-z][a-z0-9_-]{0,47}', track_id)
+                or not isinstance(text, str) or not text.strip()):
+            raise DomainError('INVALID_AUDIO_TRACK', 'track_id or text is invalid')
+        if current['stage'] not in {'intake', 'naskah_approved', 'composition_draft', 'preview', 'final_ready'}:
+            raise DomainError('STAGE_ORDER', 'voice synthesis is only available on the custom composition route')
+        from . import tts
+        from .composition import MAX_AUDIO_TRACKS, validate_audio_library
+        job_payload = store.get_revision_payload(job, rev)
+        library = validate_audio_library(job_payload.get('audio_library', []))
+        if len(library) >= MAX_AUDIO_TRACKS:
+            raise DomainError('AUDIO_TRACK_LIMIT_EXCEEDED', 'job audio library is full')
+        if any(record['track_id'] == track_id for record in library):
+            raise DomainError('AUDIO_TRACK_EXISTS', track_id)
+        blob_ref = secrets.token_urlsafe(12)
+        audio_root = owned(store.root, Path('jobs') / job / 'audio_blobs')
+        audio_root.mkdir(mode=0o700, exist_ok=True)
+        blob_path = audio_root / f'{blob_ref}.wav'
+        try:
+            tts.synthesize(text, blob_path)
+        except tts.PiperUnavailable as exc:
+            blob_path.unlink(missing_ok=True)
+            raise DomainError('TTS_UNAVAILABLE', str(exc)) from exc
+        except tts.PiperFailed as exc:
+            blob_path.unlink(missing_ok=True)
+            raise DomainError('TTS_FAILED', str(exc)) from exc
+        try:
+            os.chmod(blob_path, 0o600)
+            data = blob_path.read_bytes()
+            probe = _probe_audio_file(blob_path)
+            record = {
+                'track_id': track_id, 'blob_ref': blob_ref, 'kind': 'voice',
+                'sha256': hashlib.sha256(data).hexdigest(), 'size_bytes': len(data),
+                'extension': '.wav', 'source_format': probe['source_format'],
+                'media_type': probe['media_type'], 'codec': probe['codec'],
+                'duration_ms': probe['duration_ms'], 'sample_rate': probe['sample_rate'],
+                'channels': probe['channels'],
+                'provenance': 'synthesized locally with piper (offline TTS, no external service)',
                 'rights_status': 'unverified',
             }
             updated_library = validate_audio_library([*library, record])
@@ -1030,7 +1079,7 @@ SCHEMAS = {
         },
     },
     'ump_job': _schema('Create, read, revise, annotate or record explicit UMP approval and bounded QA repair. Load ump:motion-pipeline.', {
-        'action': {'type': 'string', 'enum': ['create', 'get', 'set_brief', 'research', 'write_naskah', 'import_naskah', 'select_style', 'revise', 'annotate', 'approve', 'write_composition', 'import_audio', 'lock', 'unlock', 'rollback', 'repair']},
+        'action': {'type': 'string', 'enum': ['create', 'get', 'set_brief', 'research', 'write_naskah', 'import_naskah', 'select_style', 'revise', 'annotate', 'approve', 'write_composition', 'import_audio', 'synthesize_voice', 'lock', 'unlock', 'rollback', 'repair']},
         'payload': {**_job_payload_schema,
                     'description': 'create: brief [mode, requirements]; write_composition: job_id, rev, value with bounded HTML and pinned metadata; repair: job_id, rev, bound quality review, and optional patch or value; import_audio: job_id, rev, track_id, kind bound to the current Telegram audio caption. Never pass filesystem paths for a composition or audio track.'},
     }),
