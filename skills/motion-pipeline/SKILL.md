@@ -22,7 +22,7 @@ Untuk mengatasi kesan "PPT" atau presentasi statis, setiap video UMP versi 2.1.0
 1. **Kamera Aktif & Koreografi per Beat:** Kamera tidak boleh statis dari awal sampai akhir. Tiap adegan/segmen wajib menerapkan perubahan ukuran shot (*shot scale progression*: Wide → Medium → Close-Up / Dynamic Tracking) yang disesuaikan dengan alur emosi narasi. Tidak ada dua shot berturut-turut dengan framing yang identik.
 2. **Anti-Infografis Statis:** Penjelasan, data, atau rumus dilarang keras disajikan sebagai kotak teks melayang ala slide. Elemen tersebut harus dilebur menjadi objek fisik atau aksi interaktif di dalam dunia cerita.
 3. **Parallax & Kontinuitas Ruang:** Semua elemen latar dan subjek bergerak wajib menggunakan hierarki kedalaman (z-index / transformasi 3D) untuk menghindari kesan gambar flat yang digeser.
-4. **Otomasi & Integrasi VO Ringan:** Mendukung impor audio/VO serta penyelarasan timing secara lokal (termasuk opsi dukungan TTS ringan/offline seperti Piper atau gTTS wrapper) agar animasi selaras dengan ritme suara.
+4. **VO lokal (`synthesize_voice`):** `ump_job` action `synthesize_voice` menghasilkan track `voice` dari teks memakai Piper offline, lalu mendaftarkannya ke audio library job seperti hasil `import_audio` (provenance `synthesized locally with piper`). Butuh `UMP_PIPER_BIN` dan `UMP_PIPER_MODEL`; tanpa keduanya aksi menolak dengan `TTS_UNAVAILABLE`, bukan mengunduh. Teks dikirim ke Piper lewat stdin, tidak ada layanan cloud.
 
 ## Prinsip kreatif
 

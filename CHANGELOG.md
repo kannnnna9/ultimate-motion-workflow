@@ -2,6 +2,19 @@
 
 Perubahan yang terlihat oleh pengguna dicatat di sini mengikuti [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) dan [Semantic Versioning](https://semver.org/).
 
+## [2.2.0] - 2026-11-30
+
+### Added
+- `ump_job` action `synthesize_voice`: VO dari teks memakai Piper lokal (offline, CPU), didaftarkan ke audio library job dengan `provenance` yang jujur dan `rights_status: unverified`. Menutup celah 2.1.0 yang menyebut dukungan TTS tanpa implementasinya.
+- Modul `ump_core/tts.py`: `resolve_piper`, `synthesize`, `PiperUnavailable`, `PiperFailed`. Tanpa dependency Python baru; tanpa unduhan saat runtime.
+
+### Changed
+- `import_audio` tidak berubah. Track hasil `synthesize_voice` memakai jalur blob + FFprobe + `validate_audio_library` yang sama, sehingga `provenance` adalah satu-satunya pembeda.
+
+### Notes
+- Butuh `UMP_PIPER_BIN` dan `UMP_PIPER_MODEL`. Mesin ini memakai `~/.hermes/cache/scratch/piper-venv/bin/piper` dan `id_ID-news_tts-medium.onnx` (22.05 kHz mono).
+- Batas 2000 karakter dan timeout 120 detik per panggilan.
+
 ## [2.1.0] - 2026-11-30
 
 Rilis penyutradaraan: menutup penyebab "hasil masih terasa seperti PPT" yang ditemukan pada review UMP 2.0.1. Perbaikan 2.0.1 menangani temuan review; rilis ini menangani keputusan kreatifnya. Rincian ada di [`docs/RELEASE-v2.1.0.md`](docs/RELEASE-v2.1.0.md).
