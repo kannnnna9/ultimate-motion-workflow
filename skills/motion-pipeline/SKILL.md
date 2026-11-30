@@ -1,7 +1,7 @@
 ---
 name: motion-pipeline
 description: Plan, render, and review original motion videos.
-version: 0.2.0
+version: 2.1.0
 author: kannnnna9, Hermes Agent
 license: MIT
 platforms: [linux]
@@ -11,9 +11,18 @@ metadata:
     related_skills: []
 ---
 
-# Motion Pipeline
+# Motion Pipeline (UMP v2.1.0)
 
 Produksi motion video UMP mengikuti brief dan medium yang diminta, bukan satu template genre. Hermes menjalankan peran director, art director, storyboard artist, illustrator, animator, cinematographer, sound designer, editor, dan critic secara adaptif dalam satu alur; tidak perlu agent terpisah. Untuk job baru, custom HTML composition adalah default. Preset dan pipeline v1 tetap tersedia sebagai opsi kompatibilitas.
+
+## Standar Penyutradaraan & Koreografi Kamera (UMP v2.1.0)
+
+Untuk mengatasi kesan "PPT" atau presentasi statis, setiap video UMP versi 2.1.0 ke atas wajib mematuhi standar berikut:
+
+1. **Kamera Aktif & Koreografi per Beat:** Kamera tidak boleh statis dari awal sampai akhir. Tiap adegan/segmen wajib menerapkan perubahan ukuran shot (*shot scale progression*: Wide → Medium → Close-Up / Dynamic Tracking) yang disesuaikan dengan alur emosi narasi. Tidak ada dua shot berturut-turut dengan framing yang identik.
+2. **Anti-Infografis Statis:** Penjelasan, data, atau rumus dilarang keras disajikan sebagai kotak teks melayang ala slide. Elemen tersebut harus dilebur menjadi objek fisik atau aksi interaktif di dalam dunia cerita.
+3. **Parallax & Kontinuitas Ruang:** Semua elemen latar dan subjek bergerak wajib menggunakan hierarki kedalaman (z-index / transformasi 3D) untuk menghindari kesan gambar flat yang digeser.
+4. **Otomasi & Integrasi VO Ringan:** Mendukung impor audio/VO serta penyelarasan timing secara lokal (termasuk opsi dukungan TTS ringan/offline seperti Piper atau gTTS wrapper) agar animasi selaras dengan ritme suara.
 
 ## Prinsip kreatif
 

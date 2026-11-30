@@ -2,6 +2,19 @@
 
 Perubahan yang terlihat oleh pengguna dicatat di sini mengikuti [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) dan [Semantic Versioning](https://semver.org/).
 
+## [2.1.0] - 2026-11-30
+
+Rilis penyutradaraan: menutup celah "hasil masih terasa seperti PPT" yang ditemukan pada review UMP 2.0.1 (pesawat di atas awan, petualangan sebutir nasi, pesan rahasia di malam hari, kancil dan buaya). Rincian ada di [`docs/RELEASE-v2.1.0.md`](docs/RELEASE-v2.1.0.md).
+
+### Added
+- Standar Penyutradaraan & Koreografi Kamera: setiap job wajib menyatakan urutan ukuran shot per beat (*shot scale progression*: wide → medium → close-up / dynamic tracking) sebelum menulis komposisi. Kamera statis sepanjang video dan tiga shot berturut-turut dengan framing identik ditolak.
+- Prinsip Anti-Infografis: penjelasan, angka, atau rumus tidak boleh tampil sebagai kotak teks melayang; informasi harus menjadi objek fisik atau aksi di dalam dunia cerita.
+- Parallax & kontinuitas ruang: elemen bergerak wajib punya pemisahan kedalaman (z-index / transformasi 3D) agar tidak terbaca sebagai gambar flat yang digeser.
+- Integrasi VO ringan lokal: alur impor audio/VO dengan penyelarasan timing lokal, termasuk opsi TTS offline seperti Piper atau wrapper gTTS, agar animasi mengikuti ritme suara.
+
+### Changed
+- `skills/motion-pipeline/SKILL.md` naik dari `0.2.0` ke `2.1.0` menyusul versi rilis; `plugin.yaml` naik dari `2.0.0` ke `2.1.0`.
+
 ## [2.0.0] - 2026-11-28
 
 Rilis pertama jalur komposisi kustom. Rincian lengkap, batasan yang masih terbuka, dan
