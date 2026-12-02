@@ -1,7 +1,7 @@
 ---
 name: motion-pipeline
 description: Plan, render, and review original motion videos.
-version: 2.1.0
+version: 2.2.1
 author: kannnnna9, Hermes Agent
 license: MIT
 platforms: [linux]
@@ -11,18 +11,25 @@ metadata:
     related_skills: []
 ---
 
-# Motion Pipeline (UMP v2.1.0)
+# Motion Pipeline (UMP v2.2.1)
 
 Produksi motion video UMP mengikuti brief dan medium yang diminta, bukan satu template genre. Hermes menjalankan peran director, art director, storyboard artist, illustrator, animator, cinematographer, sound designer, editor, dan critic secara adaptif dalam satu alur; tidak perlu agent terpisah. Untuk job baru, custom HTML composition adalah default. Preset dan pipeline v1 tetap tersedia sebagai opsi kompatibilitas.
 
-## Standar Penyutradaraan & Koreografi Kamera (UMP v2.1.0)
+## Standar Penyutradaraan
 
-Untuk mengatasi kesan "PPT" atau presentasi statis, setiap video UMP versi 2.1.0 ke atas wajib mematuhi standar berikut:
+Ambil peran sutradara dari brief pengguna. Pilih sendiri POV, framing, aksi, ekspresi, gerak kamera, dan ritme. Hormati batas yang ditetapkan pengguna dan langsung lanjutkan dengan keputusan artistikmu dalam ruang yang diberikan brief.
 
-1. **Kamera Aktif & Koreografi per Beat:** Kamera tidak boleh statis dari awal sampai akhir. Tiap adegan/segmen wajib menerapkan perubahan ukuran shot (*shot scale progression*: Wide → Medium → Close-Up / Dynamic Tracking) yang disesuaikan dengan alur emosi narasi. Tidak ada dua shot berturut-turut dengan framing yang identik.
-2. **Anti-Infografis Statis:** Penjelasan, data, atau rumus dilarang keras disajikan sebagai kotak teks melayang ala slide. Elemen tersebut harus dilebur menjadi objek fisik atau aksi interaktif di dalam dunia cerita.
-3. **Parallax & Kontinuitas Ruang:** Semua elemen latar dan subjek bergerak wajib menggunakan hierarki kedalaman (z-index / transformasi 3D) untuk menghindari kesan gambar flat yang digeser.
-4. **VO lokal (`synthesize_voice`):** `ump_job` action `synthesize_voice` menghasilkan track `voice` dari teks memakai Piper offline, lalu mendaftarkannya ke audio library job seperti hasil `import_audio` (provenance `synthesized locally with piper`). Butuh `UMP_PIPER_BIN` dan `UMP_PIPER_MODEL`; tanpa keduanya aksi menolak dengan `TTS_UNAVAILABLE`, bukan mengunduh. Teks dikirim ke Piper lewat stdin, tidak ada layanan cloud.
+Di *shot/action plan* internal, pakai satu pertanyaan untuk tiap momen penting. **Apa yang berubah bagi penonton di sini, dan apa yang membuat perubahan itu terbaca?**
+
+1. **Atur apa yang penonton tahu.** Tentukan apa yang perlu mereka lihat, pahami, atau rasakan. Pilih POV, jarak, dan sudut berdasarkan informasi yang ingin kamu tunjukkan, tahan, atau ungkap pada momen itu.
+2. **Sutradarai aksi di dalam frame.** Arahkan perhatian lewat tatapan, pose, ekspresi, aksi, dan reaksi. Dalam adegan yang juga menjelaskan sesuatu, perlihatkan kejadian atau akibatnya, lalu gunakan narasi atau label untuk memberi makna bila perlu.
+3. **Pilih kamera sesuai fungsi.** Tahan shot sampai ekspresi atau ketegangan terbaca. Gunakan cut untuk mengungkap informasi atau berpindah POV. Ikuti subjek ketika lintasannya penting. Gunakan parallax ketika kedalaman membantu menjelaskan ruang. Pilih ukuran dan urutan shot sesuai kebutuhan adegan. Pertahankan framing selama perubahan di dalam frame masih melayani momen itu.
+4. **Jaga kontinuitas ruang dan bentuk.** Periksa arah tatapan, lintasan, orientasi, dan sambungan antarbagian saat subjek atau sudut kamera berubah. Dalam frame vertikal, letakkan aksi dan petunjuk penting di area yang mudah terbaca di ponsel.
+5. **Periksa dampaknya di preview.** Cari perubahan yang bisa ditunjuk pada aksi, informasi, atau emosi. Kalau beberapa momen terasa sama, cari penyebabnya dan revisi satu pilihan yang paling berpengaruh pada aksi, POV, framing, atau durasi shot.
+
+Misalnya, saat Nara melihat kunang-kunang berkedip, tahan cukup lama agar penonton menangkap jedanya. Ungkap kedipan balasan dari bagian lain frame, lalu beri waktu untuk melihat perubahan ekspresi Nara. Jeda dan reaksi membuat hubungan kedua kedipan terbaca sebelum narasi menamainya.
+
+**VO lokal (`synthesize_voice`):** `ump_job` action `synthesize_voice` menghasilkan track `voice` dari teks memakai Piper offline, lalu mendaftarkannya ke audio library job seperti hasil `import_audio` (provenance `synthesized locally with piper`). Butuh `UMP_PIPER_BIN` dan `UMP_PIPER_MODEL`; tanpa keduanya aksi menolak dengan `TTS_UNAVAILABLE`, bukan mengunduh. Teks dikirim ke Piper lewat stdin, tidak ada layanan cloud.
 
 ## Prinsip kreatif
 

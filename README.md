@@ -6,8 +6,9 @@ Repo ini menyimpan keputusan editorial, template episode dan tooling dalam satu 
 
 ## Status
 
-- **Versi:** `2.0.1` — lihat [CHANGELOG.md](CHANGELOG.md) dan catatan rilis [`docs/RELEASE-v2.0.0.md`](docs/RELEASE-v2.0.0.md) (termasuk cara upgrade dan rollback).
-- **Status:** v2.0.1 — komposisi HTML kustom per revisi jadi jalur utama (`write_composition`), dengan renderer offline seekable, aset ber-provenance, audio/subtitle, QA gerak berbasis bukti, revision lock, dan benchmark empat video. **20 preset style di registry, 19 `ready`**; satu masih `spec`. Preset v1 tetap tersedia sebagai opsi.
+- **Versi** `2.2.1`. Lihat [CHANGELOG.md](CHANGELOG.md#221---2026-12-02) untuk perubahan terbaru.
+- **Penyutradaraan.** Beri Hermes brief dan batasan yang penting. Hermes memilih POV, framing, aksi, ekspresi, gerak kamera, dan ritme berdasarkan pengalaman yang ingin dibangun untuk penonton. [Standar Penyutradaraan](skills/motion-pipeline/SKILL.md#standar-penyutradaraan)
+- **Alur utama.** Komposisi HTML kustom per revisi (`write_composition`) mendukung renderer offline yang bisa di-seek, aset dengan provenance, audio dan subtitle, QA gerak berbasis bukti, dan revision lock. Registry memiliki 19 preset `ready` dan satu `spec`. Preset v1 tersedia sebagai opsi.
 
 Style yang siap pakai: `dark-editorial`, `kinetic-bold`, `minimal-explainer`, `line-art`, `bauhaus`, `cyber-hud`, `flat-vector`, `collage`, `morph`, `paperclip`, `pixel`, `cel-boil`, `liquid`, `aurora-glass`, `synthwave`, `isometric`. Semuanya komposisi HyperFrames 1080×1920 yang datanya datang dari naskah, bukan template statis.
 
@@ -25,7 +26,9 @@ Target Linux dengan Hermes, Node/npm, Chrome, FFmpeg/ffprobe dan Python/uv. Hype
 
 ## Alur satu episode
 
-Langkah berjalan berurutan dan tidak bisa dilompati. Server menolak lompatan dengan `STAGE_ORDER`.
+Untuk job baru, kirim brief dan batasannya. Hermes memilih pendekatan artistik dan menyusun adegan dengan [prosedur kreatif](skills/motion-pipeline/SKILL.md#prosedur-kreatif).
+
+Untuk episode atau preset yang memakai alur v1, langkah berikut berjalan berurutan. Server menolak lompatan dengan `STAGE_ORDER`.
 
 Persetujuan **bisa berupa kalimat biasa** ("ya setuju", "oke lanjut", "sip gas"). Kalau kalimatmu ambigu — pertanyaan, pengandaian, atau menyetujui dua tahap sekaligus — UMP meminta kamu menegaskan sekali lagi alih-alih menebak. Bentuk `UMP APPROVE <job_id> <rev> <stage> <artifact_id>` tetap ada sebagai alternatif untuk mengunci persetujuan ke artefak tertentu.
 

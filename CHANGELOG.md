@@ -2,6 +2,12 @@
 
 Perubahan yang terlihat oleh pengguna dicatat di sini mengikuti [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) dan [Semantic Versioning](https://semver.org/).
 
+## [2.2.1] - 2026-12-02
+
+### Fixed
+- Panduan `motion-pipeline` mengganti urutan shot wajib dengan lima pegangan penyutradaraan. Hermes memilih POV, framing, aksi, ekspresi, gerak kamera, dan ritme berdasarkan brief serta apa yang perlu penonton lihat, pahami, atau rasakan pada momen penting.
+- Rencana shot internal dan peninjauan preview memakai perubahan aksi, informasi, atau emosi sebagai dasar untuk memilih dan memperbaiki shot.
+
 ## [2.2.0] - 2026-11-30
 
 ### Added
