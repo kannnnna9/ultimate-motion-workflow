@@ -71,6 +71,12 @@ Untuk setiap style baru atau perubahan komposisi:
 
 Untuk perubahan pada approval, serang klasifikasinya dengan kalimat yang menyamar sebagai persetujuan sebelum menyatakan selesai.
 
+### Menguji perubahan panduan kreatif
+
+Jalankan brief yang sama pada model sasaran sebelum dan sesudah mengubah panduan. Salah satu brief yang bisa dipakai untuk kamera dan gaya adalah “Noir guntingan kertas dua warna. Seorang anak di dermaga menarik tali ember. Ember muncul di tepi dermaga dan ternyata kosong. Tanpa VO.” Berikan brief saja agar pilihan kamera dan konstruksi gambar datang dari model.
+
+Bandingkan render pada ukuran ponsel. Periksa kapan penonton pertama kali bisa melihat isi ember, apakah tangan–tali–ember tersambung selama tarikan, dan apakah batas dua warna bertahan pada tokoh. Untuk menguji koreksi mandiri, kembalikan frame hasil render ke model dan minta periksa dengan panduan. Catat model yang dipakai, kekeliruan pada usaha pertama, dan mana yang masih terlihat setelah revisi. Nilai catatan produksi dan hasil gambar secara terpisah.
+
 ## Kalau ada yang aneh
 
 | Gejala | Periksa |

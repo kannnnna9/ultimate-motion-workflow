@@ -2,6 +2,13 @@
 
 Perubahan yang terlihat oleh pengguna dicatat di sini mengikuti [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) dan [Semantic Versioning](https://semver.org/).
 
+## [2.2.3] - 2026-12-03
+
+### Fixed
+
+- Skill `motion-pipeline` memakai aksi dari brief sebagai acuan naskah, studi pose, dan review preview. Hermes menelusuri benda yang bergerak, titik kontak, serta waktu akibatnya. Aksi yang tertukar dicatat sebagai observasi gagal dengan bukti waktu untuk revisi.
+- Pegangan singkat di awal skill membantu model memilih kamera berdasarkan informasi atau emosi yang ingin ditunjukkan, lalu mewujudkan gaya pilihan pengguna lewat ciri yang terlihat pada subjek. Contoh cat air dan guntingan kertas memperlihatkan bagaimana menguji hasilnya pada ukuran ponsel.
+
 ## [2.2.2] - 2026-12-03
 
 ### Changed
