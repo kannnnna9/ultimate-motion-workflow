@@ -6,7 +6,7 @@ Repo ini menyimpan keputusan editorial, template episode dan tooling dalam satu 
 
 ## Status
 
-- **Versi** `2.2.3`. [Changelog](CHANGELOG.md#223---2026-12-03)
+- **Versi** `2.2.4`. [Changelog](CHANGELOG.md#224---2026-12-03)
 - **Pegangan cepat.** Untuk momen tersulit, Hermes menentukan aksi yang harus terbaca, posisi kamera yang memperlihatkannya, dan dua ciri yang membuat gaya pilihanmu terlihat pada subjek. [Pegangan untuk membuat shot](skills/motion-pipeline/SKILL.md#pegangan-cepat-saat-menggambar-shot)
 - **Aksi dari brief.** Hermes mencocokkan naskah, pose, dan preview dengan aksi yang kamu minta. Pada adegan benturan, Hermes memeriksa apa yang menghantam apa dan kapan akibatnya terlihat atau terdengar. [Panduan aksi](skills/motion-pipeline/SKILL.md#jaga-aksi-dari-brief-sampai-ke-layar)
 - **Penyutradaraan.** Beri Hermes brief dan batasan yang penting. Hermes memilih POV, framing, aksi, ekspresi, gerak kamera, dan ritme berdasarkan pengalaman yang ingin dibangun untuk penonton. [Standar Penyutradaraan](skills/motion-pipeline/SKILL.md#standar-penyutradaraan)
