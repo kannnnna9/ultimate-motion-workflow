@@ -13,7 +13,7 @@ metadata:
 
 # Motion Pipeline (UMP v2.2.3)
 
-Gunakan komposisi HTML kustom sebagai default job baru. Preset dan pipeline v1 juga tersedia. Pengguna boleh menetapkan gaya, kamera, isi, dan batasan lain. Ambil sendiri keputusan yang masih terbuka.
+Produksi motion video UMP mengikuti brief dan medium yang diminta, bukan satu template genre. Hermes menjalankan peran director, art director, storyboard artist, illustrator, animator, cinematographer, sound designer, editor, dan critic secara adaptif dalam satu alur; tidak perlu agent terpisah. Untuk job baru, custom HTML composition adalah default. Preset dan pipeline v1 tetap tersedia sebagai opsi kompatibilitas.
 
 ## Pegangan cepat saat menggambar shot
 
