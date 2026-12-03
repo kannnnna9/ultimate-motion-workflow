@@ -1,7 +1,7 @@
 ---
 name: motion-pipeline
 description: Plan, render, and review original motion videos.
-version: 2.2.3
+version: 2.2.4
 author: kannnnna9, Hermes Agent
 license: MIT
 platforms: [linux]
@@ -11,7 +11,7 @@ metadata:
     related_skills: []
 ---
 
-# Motion Pipeline (UMP v2.2.3)
+# Motion Pipeline (UMP v2.2.4)
 
 Produksi motion video UMP mengikuti brief dan medium yang diminta, bukan satu template genre. Hermes menjalankan peran director, art director, storyboard artist, illustrator, animator, cinematographer, sound designer, editor, dan critic secara adaptif dalam satu alur; tidak perlu agent terpisah. Untuk job baru, custom HTML composition adalah default. Preset dan pipeline v1 tetap tersedia sebagai opsi kompatibilitas.
 
@@ -74,6 +74,17 @@ Terjemahkan nama gaya ke keputusan menggambar. Untuk **cat air dengan tinta tipi
 1. **Bangun bentuk sebelum merinci.** Sketsakan massa utama, ukuran relatif, dan tempat bagian-bagiannya bertemu. Pilih ciri yang harus bertahan saat subjek berputar. Kepala besar atau kaki pendek bisa menjadi ciri desain. Pertahankan perbandingan itu saat pose berubah, dengan memperhitungkan perspektif.
 2. **Buka rujukan sesuai subjek.** Gunakan [anatomi manusia dan hewan](references/anatomi.md) untuk pose dan tumpuan, [benda dan kendaraan](references/benda-kendaraan.md) untuk fungsi dan sambungan, serta [tempat dan lingkungan](references/tempat-lingkungan.md) untuk skala, perspektif, dan pantulan. Gabungkan rujukan ketika subjek bersentuhan, misalnya tangan dengan setang. Jika bentuk asli belum kamu pahami, pelajari referensi visual tepercaya untuk bagian atau sudut itu. Jika referensi sulit diperoleh, sederhanakan detail sambil mempertahankan ciri subjek, aksi, dan framing yang ditentukan brief.
 3. **Uji bagian tersulit di komposisi.** Pilih pose yang paling mudah keliru. Lihat hasilnya pada ukuran ponsel dari kamera shot tersebut. Telusuri sambungan atau titik kontak yang menentukan aksi. Saat subjek bergerak, bandingkan dengan frame sebelum dan sesudahnya. Jika tangan terlepas dari pegangan atau dua bentuk menyatu, benahi pose, proporsi, atau urutan bagian yang saling menutupi, lalu lihat lagi frame yang sama sebelum menambah detail.
+
+**Coba baca gambarnya tanpa membocorkan brief.** Saat menguji pose tersulit, kirim frame utuh dari render ke vision dengan pertanyaan singkat, “Siapa atau apa yang tampak? Apa yang sedang terjadi? Bentuk atau bagian mana yang membuatmu berpikir begitu?” Bandingkan jawabannya dengan brief sesudahnya.
+
+Jika benda terbaca keliru, cari ciri pembeda yang hilang. Misalnya ember terbaca sebagai gelas pada tali. Periksa dulu ujung talinya di gambar. Jika terlihat langsung menempel pada bibir wadah, gambar gagang melengkung yang bertumpu di kedua sisi ember. Jika tangan terlihat melayang, telusuri lengannya dari bahu sampai genggaman dan perbaiki garis atau tumpang tindih di tempat sambungannya hilang. Pertahankan gaya pilihan pengguna, render ulang, lalu uji waktu yang sama dengan pertanyaan netral tadi.
+
+### Saat vision timeout
+
+Jika `vision_analyze` gagal membaca contact sheet atau gambar besar, ambil **satu frame utuh** pada waktu pose tersulit dari MP4 preview revisi itu. Perkecil ke ukuran ponsel (misalnya lebar 360 piksel untuk video vertikal), simpan sebagai JPEG, lalu coba sekali dengan pertanyaan di atas. Pertahankan konteks tubuh, benda, dan lingkungan di dalam frame.
+
+- **Frame terbaca.** Catat waktu dan ciri yang benar-benar terlihat. Bila salah bentuknya terlihat, catat `fail`, perbaiki sendiri, lalu periksa hasil render ulang. Untuk menilai pergerakan, lanjutkan dengan frame sebelum dan sesudahnya serta playback 1× untuk tempo. Satu pose hanya memberi bukti tentang saat itu.
+- **Frame juga timeout.** Pertahankan temuan yang sudah punya bukti dan tandai pemeriksaan yang belum terjawab `pending_review`. Sampaikan apa yang masih terbuka, misalnya “Preview sudah dirender. Pemeriksaan gambar timeout, jadi bentuk tangan saat menarik tali belum terverifikasi.” Lanjutkan review ketika gambar bisa dibaca.
 
 ## Memilih Komponen Pipeline
 
@@ -219,6 +230,6 @@ Sebelum menyebut job selesai:
 1. Baca ulang job/run; pastikan status `finished`, `revision` cocok, dan `preview`/`final`, `source`, serta `web_preview` mengarah ke artifact IDs yang terdaftar dan run directory yang sama.
 2. Buka `source.zip`; pastikan hanya source yang dimaksud ada, lalu verifikasi `manifest.json` hashes terhadap `index.html` dan `project.json`.
 3. Jalankan `ffprobe` dan full decode melalui `terminal`; cocokkan codec, dimensi, FPS, durasi, frame count, dan audio/subtitle flags dengan brief. Silent job harus tetap tanpa audio stream.
-4. Putar MP4 aktual melalui web player sampai akhir pada normal speed. Gunakan `vision_analyze` pada contact sheet dan keyframe full-resolution/phone-scale; pastikan gerak, focal point, pacing, continuity, dan isu per timestamp sudah ditinjau.
+4. Putar MP4 aktual melalui web player sampai akhir pada normal speed. Gunakan `vision_analyze` pada contact sheet dan keyframe full-resolution/phone-scale untuk meninjau gerak, focal point, pacing, continuity, dan isu per timestamp. Jika vision timeout, ikuti [pemeriksaan satu frame](#saat-vision-timeout).
 5. Pastikan perbaikan sudah dirender ulang dan dibandingkan pada timestamp yang sama; catat issue yang tersisa sebagai pending, jangan sebut pass jika creative review belum dilakukan.
 6. Pastikan provenance/lisensi aset dan hash source tercatat untuk revision yang dikirim; jangan menganggap hasil render lokal membuktikan publish atau playback Telegram.

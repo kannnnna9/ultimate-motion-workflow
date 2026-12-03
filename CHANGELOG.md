@@ -2,6 +2,13 @@
 
 Perubahan yang terlihat oleh pengguna dicatat di sini mengikuti [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) dan [Semantic Versioning](https://semver.org/).
 
+## [2.2.4] - 2026-12-03
+
+### Fixed
+
+- Hermes menguji apakah pose dan benda bisa dikenali dengan meminta vision menjelaskan satu frame tanpa petunjuk dari brief. Jika ada bentuk yang keliru, Hermes memperbaiki ilustrasi dan memeriksa ulang momen yang sama.
+- Saat pemeriksaan gambar besar timeout, panduan mengarahkan Hermes untuk mencoba satu frame berukuran ponsel. Jika percobaan itu juga gagal, Hermes memberi tahu pengguna bagian yang masih menunggu pemeriksaan visual.
+
 ## [2.2.3] - 2026-12-03
 
 ### Fixed
