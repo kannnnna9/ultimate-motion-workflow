@@ -2,6 +2,12 @@
 
 Perubahan yang terlihat oleh pengguna dicatat di sini mengikuti [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) dan [Semantic Versioning](https://semver.org/).
 
+## [2.2.3] - 2026-12-03
+
+### Fixed
+
+- Skill `motion-pipeline` memakai aksi dari brief sebagai acuan naskah, studi pose, dan review preview. Hermes menelusuri benda yang bergerak, titik kontak, serta waktu akibatnya. Aksi yang tertukar dicatat sebagai observasi gagal dengan bukti waktu untuk revisi.
+
 ## [2.2.2] - 2026-12-03
 
 ### Changed

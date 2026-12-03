@@ -1,7 +1,7 @@
 ---
 name: motion-pipeline
 description: Plan, render, and review original motion videos.
-version: 2.2.2
+version: 2.2.3
 author: kannnnna9, Hermes Agent
 license: MIT
 platforms: [linux]
@@ -11,7 +11,7 @@ metadata:
     related_skills: []
 ---
 
-# Motion Pipeline (UMP v2.2.2)
+# Motion Pipeline (UMP v2.2.3)
 
 Produksi motion video UMP mengikuti brief dan medium yang diminta, bukan satu template genre. Hermes menjalankan peran director, art director, storyboard artist, illustrator, animator, cinematographer, sound designer, editor, dan critic secara adaptif dalam satu alur; tidak perlu agent terpisah. Untuk job baru, custom HTML composition adalah default. Preset dan pipeline v1 tetap tersedia sebagai opsi kompatibilitas.
 
@@ -30,6 +30,14 @@ Di *shot/action plan* internal, pakai satu pertanyaan untuk tiap momen penting. 
 Misalnya, saat Nara melihat kunang-kunang berkedip, tahan cukup lama agar penonton menangkap jedanya. Ungkap kedipan balasan dari bagian lain frame, lalu beri waktu untuk melihat perubahan ekspresi Nara. Jeda dan reaksi membuat hubungan kedua kedipan terbaca sebelum narasi menamainya.
 
 **VO lokal (`synthesize_voice`):** `ump_job` action `synthesize_voice` menghasilkan track `voice` dari teks memakai Piper offline, lalu mendaftarkannya ke audio library job seperti hasil `import_audio` (provenance `synthesized locally with piper`). Butuh `UMP_PIPER_BIN` dan `UMP_PIPER_MODEL`; tanpa keduanya aksi menolak dengan `TTS_UNAVAILABLE`, bukan mengunduh. Teks dikirim ke Piper lewat stdin, tidak ada layanan cloud.
+
+### Jaga aksi dari brief sampai ke layar
+
+Jika brief meminta aksi yang menentukan makna adegan, catat satu kalimat di *shot/action plan* sebelum menulis naskah. Sebutkan siapa melakukan apa, apa yang bergerak terhadap apa, dan perubahan yang perlu terlihat. Misalnya, “Berang-berang mengangkat kerang dengan kedua kaki depan, lalu memukulkannya ke batu yang bertumpu di dada hingga cangkang retak.” Saat menulis atau merevisi VO, cocokkan maknanya dengan kalimat itu sebelum merekam suara. Gaya dan pilihan shot tetap mengikuti brief.
+
+Dalam studi pose, telusuri benda yang sama sebelum, saat, dan sesudah aksi. Untuk pengambilan kerang, perlihatkan peralihan dari pasir ke genggaman. Untuk pukulan, pertahankan genggaman sepanjang ayunan dan gunakan saat kerang menyentuh batu sebagai acuan bunyi ketuk dan awal retak. Bila cerita menghendaki akibat yang tertunda, tampilkan petunjuk yang menghubungkannya dengan penyebab.
+
+Di preview, lihat momen itu tanpa suara pada ukuran ponsel. **Apa yang benar-benar bergerak dan apa akibatnya?** Untuk adegan bersuara, putar kembali dengan audio pada kecepatan normal untuk memeriksa waktu aksi, bunyi, dan VO yang dipakai. Catat aksi dari brief di `intent`, kejadian yang terlihat di `actual`, dan waktu buktinya di `time_ms`. Jika kaki mengetuk sementara kerang tetap diam di atas batu, beri observasi `fail` dan perbaiki gerak kerangnya. Bila gambar sudah tepat tetapi narasi menukar aksi, perbaiki naskah dan VO. Bila bukti untuk menilai aksi belum tersedia, gunakan `pending_review`.
 
 ## Prinsip kreatif
 
@@ -134,13 +142,13 @@ Audio, alignment, aksi visual berbasis ucapan, dan subtitle adalah fitur terpisa
 
 **Untuk job produksi video, hasil kreatif adalah pekerjaan utama.** Gunakan alat render dan validasi yang sudah ada; jangan mengubah plugin, membangun test suite, website, deployment, atau workflow baru hanya untuk menyelesaikan sebuah video. Jangan gunakan skill UMP bila operator secara eksplisit meminta eksperimen tanpa UMP. Pilih referensi kreatif seperlunya; live preview merupakan cara melihat karya, bukan proyek web terpisah.
 
-1. **Baca brief.** Pisahkan hard requirements, locks, preferensi, dan ruang bebas. Tentukan target penonton, emosi, focal point, medium, durasi, aspect ratio, dan audio/subtitle yang benar-benar diminta.
+1. **Baca brief.** Pisahkan hard requirements, locks, preferensi, dan ruang bebas. Jika brief menetapkan aksi penting, [catat aksi itu sebelum membuat naskah](#jaga-aksi-dari-brief-sampai-ke-layar). Tentukan target penonton, emosi, focal point, medium, durasi, aspect ratio, dan audio/subtitle yang benar-benar diminta.
 2. **Tentukan arah visual.** Catat pilihan gaya pengguna dalam arah visual. Tentukan palet, material, cahaya, tekstur, bahasa kamera, dan gerak untuk detail yang masih terbuka. Untuk adegan berilustrasi, ikuti [panduan ilustrasi](#panduan-ilustrasi).
 3. **Susun shot/action plan secukupnya.** Untuk montase atau cerita, nyatakan per shot apa yang terlihat, apa yang bergerak, framing, timing, transisi, dan apa yang membuat aksi terbaca. Tentukan perubahan utama yang harus terbaca tanpa label: orientasi objek, lintasan relatif terhadap lingkungan, sambungan antarbagian, dan perubahan fokus. Ikat storyboard ke shot bila dipakai; catat penyimpangan yang disetujui. Jangan memaksakan one continuous world atau storyboard DSL pada semua proyek.
 4. **Buat dan pilih aset.** Untuk ilustrasi orisinal, bangun bentuk dan uji pose mengikuti [panduan ilustrasi](#panduan-ilustrasi). Aset operator dan sumber berizin juga dapat dipakai. Catat provenance dan lisensi per aset. Periksa hak penggunaan font, musik, foto, karakter, dan demo media pihak ketiga secara terpisah dari lisensi repositori. Jangan salin isi demo/reference sebagai karya baru.
-5. **Tulis komposisi.** Default-kan HTML/CSS/JS dengan SVG, Canvas, GSAP, Three.js, atau WebGL sesuai adegan. Buat perubahan visual yang punya sebab dan focal point yang jelas. Preset/card builder hanya dipakai bila sesuai atau diminta—bukan batas kemampuan. Bila aksi atau desain hero berisiko, buat studi visual pendek (sekitar 2–4 detik atau beberapa pose utama) terlebih dahulu menggunakan komposisi yang sama. Periksa apakah aksi terbaca sebelum memperpanjang atau merender seluruh video. Ini bukan checkpoint approval tambahan.
+5. **Tulis komposisi.** Default-kan HTML/CSS/JS dengan SVG, Canvas, GSAP, Three.js, atau WebGL sesuai adegan. Buat perubahan visual yang punya sebab dan focal point yang jelas. Preset/card builder hanya dipakai bila sesuai atau diminta—bukan batas kemampuan. Bila aksi atau desain hero berisiko, buat studi visual pendek (sekitar 2–4 detik atau beberapa pose utama) dari komposisi yang sama. Bandingkan pose dengan kalimat aksi di rencana shot bila ada. Perbaiki selisih yang terlihat sebelum memperpanjang adegan. Ini bukan checkpoint approval tambahan.
 6. **Render preview terisolasi.** Simpan source dan metadata pada revision job. Gunakan worker sandbox dengan filesystem allowlist, network-denied capture, batas waktu/resource, dan source bundle yang dapat diperiksa. Jangan masukkan credentials ke halaman, asset, logs, atau arguments.
-7. **Critique hasil aktual.** Lihat contact sheet pada 0 s dan sekitar perubahan aksi/shot, lalu periksa detail pada ukuran penuh dan skala ponsel. Putar MP4 pada normal speed untuk pacing, continuity, dan temporal effects. Nilai focal point, keterbacaan, komposisi, aksi, transisi, hold, orisinalitas, dan kesesuaian brief—not jumlah efek. Periksa primary motion relatif terhadap kamera dan lingkungan, keterhubungan bagian objek, kejelasan makna, dan konsistensi antarframe. Pixel difference, debu, grain, dan camera drift tidak membuktikan aksi yang benar. Untuk timing/direction/pacing gunakan playback 1× bila tersedia; frame berurutan hanya membuktikan hal yang memang terlihat darinya. Jangan mengaku sudah menonton jika hanya melihat metadata atau frame. Catat cacat substansial sebagai status `fail`, ketidakpastian sebagai `pending_review`, dan saran gaya nonwajib sebagai advisory check. Jika visual review tidak dapat dilakukan, tandai creative gate pending.
+7. **Critique hasil aktual.** Lihat contact sheet pada 0 s dan sekitar perubahan aksi/shot, lalu periksa detail pada ukuran penuh dan skala ponsel. Putar MP4 pada normal speed untuk pacing, continuity, dan temporal effects. Nilai focal point, keterbacaan, komposisi, aksi, transisi, hold, orisinalitas, dan kesesuaian brief—not jumlah efek. Periksa gerak utama relatif terhadap kamera dan lingkungan, sambungan antarbagian, dan konsistensi antarframe. Untuk aksi penting, bandingkan kejadian di MP4 dengan kalimat aksi dari brief dan catat waktu selisih yang terlihat. Pixel difference, debu, grain, dan camera drift tidak membuktikan aksi yang benar. Untuk timing/direction/pacing gunakan playback 1× bila tersedia; frame berurutan hanya membuktikan hal yang memang terlihat darinya. Jangan mengaku sudah menonton jika hanya melihat metadata atau frame. Catat cacat substansial sebagai status `fail`, ketidakpastian sebagai `pending_review`, dan saran gaya nonwajib sebagai advisory check. Jika visual review tidak dapat dilakukan, tandai creative gate pending.
 8. **Perbaiki secara terarah.** Catat waktu/shot, bukti, expected vs actual, dugaan penyebab, dan bagian yang terdampak. Perbaiki satu penyebab, render ulang, lalu bandingkan timestamp yang sama. Maksimum tiga siklus repair; lanjutkan ke operator dengan issue terbuka bila belum terselesaikan.
 9. **Serahkan output terverifikasi.** Berikan preview/final MP4, source bundle, dan player bila tersedia. Baca kembali artifact yang terdaftar untuk revision ini; setelah verifikasi, kirim MP4 aktual di Telegram memakai satu baris `MEDIA:<absolute-path>`.
 
