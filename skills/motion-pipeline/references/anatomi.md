@@ -1,0 +1,7 @@
+# Anatomi manusia dan hewan
+
+1. **Mulai dari aksi dan tumpuan.** Sketsakan kepala, rongga dada, dan panggul. Tentukan ke mana berat badan berpindah dan apa yang menahannya, misalnya kaki di tanah, panggul di sadel, atau tangan di dinding. Saat tubuh melayang, ikuti arah dorongan dari pose sebelumnya.
+2. **Pasang anggota tubuh di sendinya.** Pada manusia, telusuri bahu–siku–pergelangan hingga tangan, lalu panggul–lutut–pergelangan hingga kaki. Pada hewan, gunakan rangka dan cara menapak spesiesnya. Pada kancil yang hendak melompat, perhatikan lipatan tungkai belakang dan kapan kaki depan lepas dari tanah. Bila ragu terhadap letak sendi, lihat profil hewan itu sebelum menggambar.
+3. **Putar tubuh yang sama.** Pertahankan perbandingan kepala, batang tubuh, dan panjang anggota tubuh sesuai desain tokoh. Lengan yang mengarah ke kamera tampak memendek dan sebagian menutupi tubuh. Sketsakan dulu jalur utuhnya, lalu tutup bagian yang terhalang.
+
+**Contoh kurir.** Tempatkan panggul di sadel dan telapak tangan pada pegangan setang. Saat kurir menunduk sambil menggenggam, condongkan dada dari panggul dan sesuaikan tekukan siku agar tangan tetap di pegangan. Jika ia hendak menyentuh air, tunjukkan kapan genggaman terbuka dan ke mana berat badannya berpindah saat menjangkau. Cek siluet di sekitar perubahan itu. Bila lengan menyatu dengan bodi motor, geser letak siku sampai jalur bahu–siku–tangan terbaca pada ukuran ponsel.

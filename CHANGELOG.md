@@ -2,6 +2,13 @@
 
 Perubahan yang terlihat oleh pengguna dicatat di sini mengikuti [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) dan [Semantic Versioning](https://semver.org/).
 
+## [2.2.2] - 2026-12-03
+
+### Changed
+
+- Skill `motion-pipeline` memandu Hermes membangun dan memeriksa ilustrasi pada pose serta sudut kamera yang paling sulit. Ada tiga rujukan untuk anatomi manusia dan hewan, bentuk benda dan kendaraan, serta perspektif tempat dan lingkungan.
+- Pengguna dapat memilih gaya lewat preset, deskripsi bebas, atau gambar acuan. Hermes mempertahankan pilihan itu saat pose dan kamera berubah. Bila gaya terbuka, Hermes memilihnya sesuai brief.
+
 ## [2.2.1] - 2026-12-02
 
 ### Fixed

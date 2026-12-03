@@ -1,0 +1,7 @@
+# Bentuk tempat dan lingkungan
+
+1. **Tetapkan ruang yang dipakai aksi.** Sketsakan letak subjek, permukaan pijakan, dan satu penanda ruang terhadap kamera. Pilih pembanding skala yang masuk akal, misalnya tinggi kurir terhadap ambang pintu. Untuk tempat nyata yang perlu dikenali, rujuk bentuk dan posisi ciri khasnya. Pada lokasi rekaan, pertahankan hubungan yang sudah diperkenalkan ke penonton.
+2. **Gambar dari satu posisi pandang.** Pada gang, ikuti tepi jalan dan kaki tembok yang sejajar dalam ruang. Dari sudut miring, keduanya mengarah ke titik hilang yang sama. Tentukan benda mana menutupi benda lain. Saat posisi kamera bergeser, gambar ulang hubungan dekat dan jauh dari posisi baru.
+3. **Tempatkan bayangan dan pantulan pada permukaannya.** Ikuti arah cahaya untuk bayangan. Untuk air tenang, bayangkan pemandangan dari kamera yang dicerminkan di bawah bidang air, lalu batasi bagian yang tampak pada area genangan. Ketika permukaan beriak, biarkan riak yang sama mengganggu semua bentuk yang dipantulkan di sana.
+
+**Contoh pintu gaib.** Jadikan kaki tembok atau cahaya gang sebagai acuan nyata dalam pantulan. Tempatkan pintu di ruang pantulan itu. Saat riak mengenai ambang, garis ambang dan pantulan di sebelahnya pecah bersama. Uji dengan mematikan efek pijar. Pintu masih harus terasa berada di balik permukaan air. Ketika kurir mendongak, tembok polos di lokasi yang bersesuaian membuat kejanggalan dalam cerita terbaca.
