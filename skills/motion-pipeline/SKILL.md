@@ -13,7 +13,17 @@ metadata:
 
 # Motion Pipeline (UMP v2.2.3)
 
-Produksi motion video UMP mengikuti brief dan medium yang diminta, bukan satu template genre. Hermes menjalankan peran director, art director, storyboard artist, illustrator, animator, cinematographer, sound designer, editor, dan critic secara adaptif dalam satu alur; tidak perlu agent terpisah. Untuk job baru, custom HTML composition adalah default. Preset dan pipeline v1 tetap tersedia sebagai opsi kompatibilitas.
+Gunakan komposisi HTML kustom sebagai default job baru. Preset dan pipeline v1 juga tersedia. Pengguna boleh menetapkan gaya, kamera, isi, dan batasan lain. Ambil sendiri keputusan yang masih terbuka.
+
+## Pegangan cepat saat menggambar shot
+
+Untuk momen tersulit, ambil kondisi awal dan hasil yang diminta langsung dari brief pengguna. Jika konsep awal sudah menampilkan hasil itu terlalu cepat, kembalikan subjek atau benda ke posisi awalnya sebelum menyusun shot. Isi tiga baris pendek di *shot/action plan* yang sudah ada.
+
+- **Aksi.** “Awalnya ___, lalu ___ bergerak terhadap ___, akhirnya ___.” Cek frame awal dan akhir berdampingan. Apa yang baru muncul, berpindah, atau diketahui di akhir? Untuk momen hening, perubahan bisa sekecil arah tatapan.
+- **Kamera.** “Penonton perlu melihat/merasakan ___, jadi dari posisi ___ mereka bisa melihat ___.” Pilih menggunakan petunjuk di bawah. Sebutkan bagian gambar yang akan membawa informasi itu.
+- **Ilustrasi.** “Gaya ___ akan terlihat dari ___ dan ___.” Pilih dua ciri yang bisa ditunjuk pada subjek di layar ponsel, misalnya tepi sapuan dan warna kertas. Bawa ciri yang sama ke pose berikutnya.
+
+Lihat hasil render awal, saat perubahan, dan sesudahnya pada ukuran ponsel. Telusuri dengan mata dari tubuh ke tangan hingga benda yang digerakkan. Apakah tumpuannya terlihat? Jika jalur itu hilang di balik latar atau dua bidang sewarna, pindahkan lapisan penghalang, ubah siluet, atau perkuat kontras pada garis temu. Untuk sebuah pengungkapan, tunjuk detail yang membuktikan apa yang baru diketahui dari sudut akhir. Jika ciri gaya hilang saat gambar diperkecil, benahi garis, bentuk, atau sapuan pada subjek. Render ulang bagian yang gagal dan periksa frame yang sama.
 
 ## Standar Penyutradaraan
 
@@ -23,13 +33,19 @@ Di *shot/action plan* internal, pakai satu pertanyaan untuk tiap momen penting. 
 
 1. **Atur apa yang penonton tahu.** Tentukan apa yang perlu mereka lihat, pahami, atau rasakan. Pilih POV, jarak, dan sudut berdasarkan informasi yang ingin kamu tunjukkan, tahan, atau ungkap pada momen itu.
 2. **Sutradarai aksi di dalam frame.** Arahkan perhatian lewat tatapan, pose, ekspresi, aksi, dan reaksi. Dalam adegan yang juga menjelaskan sesuatu, perlihatkan kejadian atau akibatnya, lalu gunakan narasi atau label untuk memberi makna bila perlu.
-3. **Pilih kamera sesuai fungsi.** Tahan shot sampai ekspresi atau ketegangan terbaca. Gunakan cut untuk mengungkap informasi atau berpindah POV. Ikuti subjek ketika lintasannya penting. Gunakan parallax ketika kedalaman membantu menjelaskan ruang. Pilih ukuran dan urutan shot sesuai kebutuhan adegan. Pertahankan framing selama perubahan di dalam frame masih melayani momen itu.
+3. **Pilih kamera sesuai fungsi.** Gunakan petunjuk berikut saat satu pilihan terasa sulit. Pertahankan framing selama perubahan di dalamnya masih melayani momen.
+
+   | Yang perlu dialami penonton | Pilihan kamera yang bisa dicoba | Yang harus terbaca |
+   | --- | --- | --- |
+   | Mengerti cara dua benda berinteraksi | Cari sudut yang memperlihatkan keduanya. Dekatkan kamera jika titik kontak hilang di layar kecil. | Benda yang bergerak, tumpuan, dan saat keduanya bertemu. |
+   | Menemukan sesuatu bersama tokoh | Tunjukkan pemicu tatapan, lalu ungkap yang dilihat lewat cut atau perubahan sudut. Jika isi semula tersembunyi, cari sudut yang memperlihatkan bagian dalam. | Bandingkan dua kemungkinan dalam cerita. Detail apa di frame ini yang membuat penonton tahu mana yang terjadi? |
+   | Mengikuti arah dan jarak | Ikuti subjek melewati penanda ruang. Pakai parallax bila lapisan dekat dan jauh membantu. | Posisi subjek berubah terhadap penanda itu. |
+   | Merasakan ragu, takut, atau lega | Pilih jarak yang memperlihatkan gestur lalu tahan selama reaksi berkembang. | Perubahan pada mata, postur, atau napas. |
+
 4. **Jaga kontinuitas ruang dan bentuk.** Periksa arah tatapan, lintasan, orientasi, dan sambungan antarbagian saat subjek atau sudut kamera berubah. Dalam frame vertikal, letakkan aksi dan petunjuk penting di area yang mudah terbaca di ponsel.
 5. **Periksa dampaknya di preview.** Cari perubahan yang bisa ditunjuk pada aksi, informasi, atau emosi. Kalau beberapa momen terasa sama, cari penyebabnya dan revisi satu pilihan yang paling berpengaruh pada aksi, POV, framing, atau durasi shot.
 
 Misalnya, saat Nara melihat kunang-kunang berkedip, tahan cukup lama agar penonton menangkap jedanya. Ungkap kedipan balasan dari bagian lain frame, lalu beri waktu untuk melihat perubahan ekspresi Nara. Jeda dan reaksi membuat hubungan kedua kedipan terbaca sebelum narasi menamainya.
-
-**VO lokal (`synthesize_voice`):** `ump_job` action `synthesize_voice` menghasilkan track `voice` dari teks memakai Piper offline, lalu mendaftarkannya ke audio library job seperti hasil `import_audio` (provenance `synthesized locally with piper`). Butuh `UMP_PIPER_BIN` dan `UMP_PIPER_MODEL`; tanpa keduanya aksi menolak dengan `TTS_UNAVAILABLE`, bukan mengunduh. Teks dikirim ke Piper lewat stdin, tidak ada layanan cloud.
 
 ### Jaga aksi dari brief sampai ke layar
 
@@ -52,6 +68,8 @@ Di preview, lihat momen itu tanpa suara pada ukuran ponsel. **Apa yang benar-ben
 Gunakan gaya ilustrasi yang dipilih pengguna, baik nama preset, deskripsi bebas seperti “cat air dengan garis tinta tipis”, maupun gambar yang ditunjuk sebagai acuan gaya. Bawa ciri yang diminta ke adegan yang dicakupnya dan pertahankan saat merevisi pose atau kamera. Jika pengguna meminta opsi, tawarkan beberapa gaya untuk dipilih. Jika pengguna menyerahkan pilihan atau brief tidak menyebut gaya, pilih sendiri gaya yang mendukung cerita dan lanjutkan.
 
 Bangun proporsi dan siluet di dalam gaya tersebut. **Dari sudut kamera ini, bagian mana yang membuat subjek dikenali dan aksinya masuk akal?**
+
+Terjemahkan nama gaya ke keputusan menggambar. Untuk **cat air dengan tinta tipis**, misalnya, biarkan warna kertas tampak di sela sapuan bulu, kumpulkan pigmen di sebagian tepi, dan putuskan garis tinta di sisi yang kena cahaya. Untuk **guntingan kertas dua warna**, bentuk tokoh dari siluet potongan yang bertumpuk dan pakai warna kedua untuk memisahkan tangan dari benda yang dipegang. Pilih ciri lain bila pengguna memberi acuan yang lebih spesifik. Uji pada tokoh atau benda utama dari frame aktual.
 
 1. **Bangun bentuk sebelum merinci.** Sketsakan massa utama, ukuran relatif, dan tempat bagian-bagiannya bertemu. Pilih ciri yang harus bertahan saat subjek berputar. Kepala besar atau kaki pendek bisa menjadi ciri desain. Pertahankan perbandingan itu saat pose berubah, dengan memperhitungkan perspektif.
 2. **Buka rujukan sesuai subjek.** Gunakan [anatomi manusia dan hewan](references/anatomi.md) untuk pose dan tumpuan, [benda dan kendaraan](references/benda-kendaraan.md) untuk fungsi dan sambungan, serta [tempat dan lingkungan](references/tempat-lingkungan.md) untuk skala, perspektif, dan pantulan. Gabungkan rujukan ketika subjek bersentuhan, misalnya tangan dengan setang. Jika bentuk asli belum kamu pahami, pelajari referensi visual tepercaya untuk bagian atau sudut itu. Jika referensi sulit diperoleh, sederhanakan detail sambil mempertahankan ciri subjek, aksi, dan framing yang ditentukan brief.
@@ -119,6 +137,8 @@ Worker menyalin bytes terverifikasi itu ke revision dan `source.zip` sebagai pat
 Untuk job tanpa aset, hilangkan `value.assets`; jangan mengirim path eksternal. Untuk render custom, pastikan HTML memuat path bundle lokal relatif, bukan URL jaringan. Aset dan audio tetap optional; audio/timing/subtitle mengikuti M3 di bawah. ADR-010 (kontinuitas karakter/seri lintas episode) tetap deferred.
 
 ## Audio, speech timing, dan subtitle (M3)
+
+**VO lokal (`synthesize_voice`):** `ump_job` action `synthesize_voice` menghasilkan track `voice` dari teks memakai Piper offline, lalu mendaftarkannya ke audio library job seperti hasil `import_audio` (provenance `synthesized locally with piper`). Butuh `UMP_PIPER_BIN` dan `UMP_PIPER_MODEL`; tanpa keduanya aksi menolak dengan `TTS_UNAVAILABLE`, bukan mengunduh. Teks dikirim ke Piper lewat stdin, tidak ada layanan cloud.
 
 Audio, alignment, aksi visual berbasis ucapan, dan subtitle adalah fitur terpisah. Naskah dan VO hanya dipakai bila brief memerlukannya.
 
