@@ -1,7 +1,7 @@
 ---
 name: motion-pipeline
 description: Plan, render, and review original motion videos.
-version: 2.2.1
+version: 2.2.2
 author: kannnnna9, Hermes Agent
 license: MIT
 platforms: [linux]
@@ -11,7 +11,7 @@ metadata:
     related_skills: []
 ---
 
-# Motion Pipeline (UMP v2.2.1)
+# Motion Pipeline (UMP v2.2.2)
 
 Produksi motion video UMP mengikuti brief dan medium yang diminta, bukan satu template genre. Hermes menjalankan peran director, art director, storyboard artist, illustrator, animator, cinematographer, sound designer, editor, dan critic secara adaptif dalam satu alur; tidak perlu agent terpisah. Untuk job baru, custom HTML composition adalah default. Preset dan pipeline v1 tetap tersedia sebagai opsi kompatibilitas.
 
@@ -38,6 +38,16 @@ Misalnya, saat Nara melihat kunang-kunang berkedip, tahan cukup lama agar penont
 - Rancang primary motion, secondary motion, dan ambient motion sebagai hierarki perhatian bila relevan. Gunakan anticipation, easing, follow-through, dan continuity untuk memperjelas aksi—bukan untuk mengejar motion score.
 - Hard cut, montage, satu dunia kontinu, minimalisme, stillness, typography, anime-inspired artwork, atau visual eksperimental sama-sama sah bila sesuai brief. Anti-PPT adalah alat diagnosis kontekstual, bukan larangan terhadap gaya tertentu.
 - Tentukan defaults yang tidak mengubah makna brief. Tanyakan satu hal hanya bila jawabannya mengubah output secara material; tawarkan beberapa konsep hanya bila pilihan kreatif memang penting.
+
+## Panduan ilustrasi
+
+Gunakan gaya ilustrasi yang dipilih pengguna, baik nama preset, deskripsi bebas seperti “cat air dengan garis tinta tipis”, maupun gambar yang ditunjuk sebagai acuan gaya. Bawa ciri yang diminta ke adegan yang dicakupnya dan pertahankan saat merevisi pose atau kamera. Jika pengguna meminta opsi, tawarkan beberapa gaya untuk dipilih. Jika pengguna menyerahkan pilihan atau brief tidak menyebut gaya, pilih sendiri gaya yang mendukung cerita dan lanjutkan.
+
+Bangun proporsi dan siluet di dalam gaya tersebut. **Dari sudut kamera ini, bagian mana yang membuat subjek dikenali dan aksinya masuk akal?**
+
+1. **Bangun bentuk sebelum merinci.** Sketsakan massa utama, ukuran relatif, dan tempat bagian-bagiannya bertemu. Pilih ciri yang harus bertahan saat subjek berputar. Kepala besar atau kaki pendek bisa menjadi ciri desain. Pertahankan perbandingan itu saat pose berubah, dengan memperhitungkan perspektif.
+2. **Buka rujukan sesuai subjek.** Gunakan [anatomi manusia dan hewan](references/anatomi.md) untuk pose dan tumpuan, [benda dan kendaraan](references/benda-kendaraan.md) untuk fungsi dan sambungan, serta [tempat dan lingkungan](references/tempat-lingkungan.md) untuk skala, perspektif, dan pantulan. Gabungkan rujukan ketika subjek bersentuhan, misalnya tangan dengan setang. Jika bentuk asli belum kamu pahami, pelajari referensi visual tepercaya untuk bagian atau sudut itu. Jika referensi sulit diperoleh, sederhanakan detail sambil mempertahankan ciri subjek, aksi, dan framing yang ditentukan brief.
+3. **Uji bagian tersulit di komposisi.** Pilih pose yang paling mudah keliru. Lihat hasilnya pada ukuran ponsel dari kamera shot tersebut. Telusuri sambungan atau titik kontak yang menentukan aksi. Saat subjek bergerak, bandingkan dengan frame sebelum dan sesudahnya. Jika tangan terlepas dari pegangan atau dua bentuk menyatu, benahi pose, proporsi, atau urutan bagian yang saling menutupi, lalu lihat lagi frame yang sama sebelum menambah detail.
 
 ## Memilih Komponen Pipeline
 
@@ -125,9 +135,9 @@ Audio, alignment, aksi visual berbasis ucapan, dan subtitle adalah fitur terpisa
 **Untuk job produksi video, hasil kreatif adalah pekerjaan utama.** Gunakan alat render dan validasi yang sudah ada; jangan mengubah plugin, membangun test suite, website, deployment, atau workflow baru hanya untuk menyelesaikan sebuah video. Jangan gunakan skill UMP bila operator secara eksplisit meminta eksperimen tanpa UMP. Pilih referensi kreatif seperlunya; live preview merupakan cara melihat karya, bukan proyek web terpisah.
 
 1. **Baca brief.** Pisahkan hard requirements, locks, preferensi, dan ruang bebas. Tentukan target penonton, emosi, focal point, medium, durasi, aspect ratio, dan audio/subtitle yang benar-benar diminta.
-2. **Tentukan arah visual.** Pilih konsep, palet/material, lighting, tekstur, bahasa kamera, dan satu atau beberapa signature motion. Buat pilihan yang berbeda hanya jika operator perlu memilih; selain itu ambil keputusan artistik yang paling cocok dan lanjut.
+2. **Tentukan arah visual.** Catat pilihan gaya pengguna dalam arah visual. Tentukan palet, material, cahaya, tekstur, bahasa kamera, dan gerak untuk detail yang masih terbuka. Untuk adegan berilustrasi, ikuti [panduan ilustrasi](#panduan-ilustrasi).
 3. **Susun shot/action plan secukupnya.** Untuk montase atau cerita, nyatakan per shot apa yang terlihat, apa yang bergerak, framing, timing, transisi, dan apa yang membuat aksi terbaca. Tentukan perubahan utama yang harus terbaca tanpa label: orientasi objek, lintasan relatif terhadap lingkungan, sambungan antarbagian, dan perubahan fokus. Ikat storyboard ke shot bila dipakai; catat penyimpangan yang disetujui. Jangan memaksakan one continuous world atau storyboard DSL pada semua proyek.
-4. **Buat dan pilih aset.** Gunakan ilustrasi/prosedur orisinal, aset operator, atau sumber berizin. Catat provenance dan lisensi per aset; lisensi repositori tidak otomatis mencakup font, musik, foto, karakter, atau demo media pihak ketiga. Jangan salin isi demo/reference sebagai karya baru. Untuk objek nyata, pelajari siluet, perspektif, dan bagian yang saling terhubung dari referensi visual tepercaya bila perlu; jangan mengandalkan bentuk geometris yang kebetulan menyerupai objek.
+4. **Buat dan pilih aset.** Untuk ilustrasi orisinal, bangun bentuk dan uji pose mengikuti [panduan ilustrasi](#panduan-ilustrasi). Aset operator dan sumber berizin juga dapat dipakai. Catat provenance dan lisensi per aset. Periksa hak penggunaan font, musik, foto, karakter, dan demo media pihak ketiga secara terpisah dari lisensi repositori. Jangan salin isi demo/reference sebagai karya baru.
 5. **Tulis komposisi.** Default-kan HTML/CSS/JS dengan SVG, Canvas, GSAP, Three.js, atau WebGL sesuai adegan. Buat perubahan visual yang punya sebab dan focal point yang jelas. Preset/card builder hanya dipakai bila sesuai atau diminta—bukan batas kemampuan. Bila aksi atau desain hero berisiko, buat studi visual pendek (sekitar 2–4 detik atau beberapa pose utama) terlebih dahulu menggunakan komposisi yang sama. Periksa apakah aksi terbaca sebelum memperpanjang atau merender seluruh video. Ini bukan checkpoint approval tambahan.
 6. **Render preview terisolasi.** Simpan source dan metadata pada revision job. Gunakan worker sandbox dengan filesystem allowlist, network-denied capture, batas waktu/resource, dan source bundle yang dapat diperiksa. Jangan masukkan credentials ke halaman, asset, logs, atau arguments.
 7. **Critique hasil aktual.** Lihat contact sheet pada 0 s dan sekitar perubahan aksi/shot, lalu periksa detail pada ukuran penuh dan skala ponsel. Putar MP4 pada normal speed untuk pacing, continuity, dan temporal effects. Nilai focal point, keterbacaan, komposisi, aksi, transisi, hold, orisinalitas, dan kesesuaian brief—not jumlah efek. Periksa primary motion relatif terhadap kamera dan lingkungan, keterhubungan bagian objek, kejelasan makna, dan konsistensi antarframe. Pixel difference, debu, grain, dan camera drift tidak membuktikan aksi yang benar. Untuk timing/direction/pacing gunakan playback 1× bila tersedia; frame berurutan hanya membuktikan hal yang memang terlihat darinya. Jangan mengaku sudah menonton jika hanya melihat metadata atau frame. Catat cacat substansial sebagai status `fail`, ketidakpastian sebagai `pending_review`, dan saran gaya nonwajib sebagai advisory check. Jika visual review tidak dapat dilakukan, tandai creative gate pending.
