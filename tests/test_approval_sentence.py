@@ -79,14 +79,16 @@ class SentenceApprovalTests(unittest.TestCase):
         self.store = JobStore(Path(self.tmp.name))
         self._orig_store = tools._store
         tools._store = lambda: self.store
-        # No gateway in this process: the exact-command path finds no event and
-        # falls through to sentence classification, which is what these tests cover.
-        self._orig_key = tools._event_key
-        tools._event_key = lambda: (_ for _ in ()).throw(DomainError("OPERATOR_REQUIRED"))
+        self.profile = Path(self.tmp.name)
+        self.mid = '4000'
+        for name, fn in (('_home', lambda: self.profile),
+                         ('_event_key', lambda: (self.profile, '892369397', '892369397', self.mid))):
+            ctx = mock.patch.object(tools, name, fn)
+            ctx.start()
+            self.addCleanup(ctx.stop)
 
     def tearDown(self):
         tools._store = self._orig_store
-        tools._event_key = self._orig_key
         self.tmp.cleanup()
 
     # ---- classification -------------------------------------------------
@@ -193,51 +195,44 @@ class SentenceApprovalTests(unittest.TestCase):
         self.store.advance(job_id, 1, "set_brief", expect="intake", to="brief_draft")
         return job_id, self.store.get(job_id)["rev"]
 
-    def test_sentence_approval_inside_a_turn_is_honoured(self):
-        job_id, rev = self._job_awaiting_brief()
-        op = mock.patch.object(tools, "_turn_operator_text", lambda: "ya setujui brief-nya")
-        with op:
-            self.assertEqual(tools._authorization("brief", job_id, rev), "ok")
+    def _show_brief(self):
+        job, rev = self._job_awaiting_brief()
+        art = self.store.add_artifact(job, rev, 'brief', 'brief.json', create_empty=True)['id']
+        self.mid = '4000'
+        tools._offer_approval(self.store, job, art)
+        return job, rev
+
+    def _receive(self, event):
+        self.mid = event.message_id
+        tools.inbound(event, _make_gateway())
 
     def test_inbound_hook_records_a_plain_approval_sentence(self):
-        """The hook must capture "Setuju", not only the exact UMP APPROVE command.
-
-        It used to return early for anything that was not the command form, so the
-        sentence classifier downstream never received the operator's message and
-        every short approval failed with APPROVAL_UNCLEAR.
-        """
-        for text in ("Setuju", "Oke", "Gas", "setuju", "gas lanjut"):
+        job, rev = self._show_brief()
+        for i, text in enumerate(('Setuju', 'Oke', 'Gas', 'ya setujui brief-nya', 'gas lanjut')):
             with self.subTest(text=text):
-                tools._EVENTS.clear()
-                tools.inbound(_make_event(text, "4242"), _make_gateway())
-                self.assertEqual(tools._turn_operator_text(), text)
+                self._receive(_make_event(text, str(4242 + i)))
+                self.assertEqual(tools._authorization('brief', job, rev), 'ok')
 
     def test_inbound_hook_still_ignores_non_text_and_media(self):
-        """Widening the hook must not make stickers, photos or empty edits approve."""
+        job, rev = self._show_brief()
         cases = [
-            _make_event("", "4243"),
-            _make_event("Setuju", "4244", media_urls=["x.jpg"], media_types=["image/jpeg"]),
-            _make_event("Setuju", "4245", message_type="photo"),
+            _make_event('', '4243'),
+            _make_event('Setuju', '4244', media_urls=['x.jpg'], media_types=['image/jpeg']),
+            _make_event('Setuju', '4245', message_type='photo'),
         ]
         for event in cases:
             with self.subTest(event=event.message_id):
-                tools._EVENTS.clear()
-                tools.inbound(event, _make_gateway())
-                self.assertEqual(tools._turn_operator_text(), "")
+                self._receive(event)
+                with self.assertRaisesRegex(DomainError, 'APPROVAL_UNCLEAR'):
+                    tools._authorization('brief', job, rev)
 
-    def test_ambiguous_turn_text_raises_a_question_not_a_denial(self):
-        job_id, rev = self._job_awaiting_brief()
-        with mock.patch.object(tools, "_turn_operator_text", lambda: "setujui?"):
-            with self.assertRaises(DomainError) as caught:
-                tools._authorization("brief", job_id, rev)
-        self.assertEqual(caught.exception.code, "APPROVAL_UNCLEAR")
-
-    def test_approval_for_a_different_stage_is_refused(self):
-        job_id, rev = self._job_awaiting_brief()
-        with mock.patch.object(tools, "_turn_operator_text", lambda: "setuju naskahnya"):
-            with self.assertRaises(DomainError) as caught:
-                tools._authorization("brief", job_id, rev)
-        self.assertIn(caught.exception.code, ("APPROVAL_UNCLEAR", "EXPLICIT_APPROVAL_REQUIRED"))
+    def test_ambiguous_turn_and_different_stage_are_refused(self):
+        job, rev = self._show_brief()
+        for i, text in enumerate(('setujui?', 'setuju naskahnya')):
+            with self.subTest(text=text):
+                self._receive(_make_event(text, str(4050 + i)))
+                with self.assertRaisesRegex(DomainError, 'APPROVAL_UNCLEAR'):
+                    tools._authorization('brief', job, rev)
 
     def test_explicit_command_form_is_classified_as_approval(self):
         """The documented `UMP APPROVE …` line must work even without the event map.
@@ -286,10 +281,7 @@ class SentenceApprovalTests(unittest.TestCase):
                                              "HERMES_SESSION_MESSAGE_ID": "9001"}):
             tools._remember_command((tools._home(), "42", "42", "9001"),
                                     f"UMP APPROVE {job_id} {rev} brief {artifact_id}", time.monotonic())
-            # setUp stubs the gateway away; this test is about the real lookup.
-            from gateway.session_context import get_session_env
             with mock.patch.object(tools, "_EVENTS", {}), \
-                    mock.patch.object(tools, "_turn_operator_text", lambda: ""), \
                     mock.patch.object(tools, "_event_key",
                                       lambda: (tools._home(), "42", "42", "9001")):
                 self.assertEqual(tools._authorization("brief", job_id, rev), "ok")
@@ -309,7 +301,7 @@ class SentenceApprovalTests(unittest.TestCase):
             tools._remember_command((tools._home(), "42", "42", "9002"),
                                     f"UMP APPROVE {job_id} {rev} preview {artifact_id}", time.monotonic())
             with mock.patch.object(tools, "_EVENTS", {}), \
-                    mock.patch.object(tools, "_turn_operator_text", lambda: ""):
+                    mock.patch.object(tools, "_event_key", lambda: (self.profile, "42", "42", "9002")):
                 with self.assertRaises(DomainError):
                     tools._authorization("brief", job_id, rev)
 
@@ -342,10 +334,9 @@ class SentenceApprovalTests(unittest.TestCase):
 
     def test_model_generated_text_cannot_approve_itself(self):
         """Only the operator's inbound message is evidence, never assistant text."""
-        job_id, rev = self._job_awaiting_brief()
-        with mock.patch.object(tools, "_turn_operator_text", lambda: ""):
-            with self.assertRaises(DomainError) as caught:
-                tools._authorization("brief", job_id, rev)
+        job_id, rev = self._show_brief()
+        with self.assertRaises(DomainError) as caught:
+            tools._authorization("brief", job_id, rev)
         self.assertIn(caught.exception.code, ("APPROVAL_UNCLEAR", "EXPLICIT_APPROVAL_REQUIRED"))
 
 

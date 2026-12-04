@@ -139,6 +139,17 @@ def stage_index(stage: str) -> int:
         raise DomainError("INVALID_STAGE", stage) from exc
 
 
+def _next_step(job_stage):
+    if job_stage == "research_approved":
+        return {"next_step": "select_style"}
+    return {}
+
+
+def _approval_result(job_id, rev, stage, artifact_id, job_stage, *, already_approved):
+    return {"job_id": job_id, "rev": rev, "stage": stage, "artifact_id": artifact_id,
+            "job_stage": job_stage, "already_approved": already_approved, **_next_step(job_stage)}
+
+
 def _normalize_requirements(requirements):
     if requirements is None:
         return {}
@@ -1250,12 +1261,38 @@ class JobStore:
             db.execute("INSERT INTO artifacts VALUES (?,?,?,?,?)", (artifact_id, job_id, rev, kind, rel))
         return {"id": artifact_id, "job_id": job_id, "rev": rev, "kind": kind, "path": rel}
 
+    def recorded_approval(self, job_id, rev, stage, artifact_id):
+        """Read an exact, verified approval before claiming a new inbound message."""
+        with self._db() as db:
+            db.execute("BEGIN")
+            job = self._job(db, job_id)
+            self._check_rev(job, rev)
+            return self._recorded_approval(db, job, stage, artifact_id)
+
+    def _recorded_approval(self, db, job, stage, artifact_id):
+        approval = db.execute(
+            """SELECT a.path, p.artifact_sha256, p.message_id, p.chat_id
+               FROM approvals p JOIN artifacts a ON a.id=p.artifact_id AND a.job_id=p.job_id AND a.rev=p.rev
+               WHERE p.job_id=? AND p.rev=? AND p.stage=? AND p.artifact_id=? AND a.kind=?""",
+            (job["job_id"], job["rev"], stage, artifact_id, STAGE_KIND.get(stage)),
+        ).fetchone()
+        if not approval or not (approval["artifact_sha256"] and approval["message_id"] and approval["chat_id"]):
+            return None
+        if self._artifact_sha256(approval["path"]) != approval["artifact_sha256"]:
+            raise DomainError("INVALID_ARTIFACT", "approved artifact content has changed")
+        return _approval_result(job["job_id"], job["rev"], stage, artifact_id, job["stage"],
+                                already_approved=True)
+
     def approve(self, job_id, rev, stage, artifact_id, *, evidence=None):
-        if not isinstance(evidence, dict) or not evidence.get("message_id") or not evidence.get("chat_id"):
-            raise DomainError("APPROVAL_EVIDENCE_REQUIRED", "inbound message evidence")
         with self._lock, self._db() as db:
             db.execute("BEGIN IMMEDIATE")
-            row = self._job(db, job_id); self._check_rev(row, rev)
+            row = self._job(db, job_id)
+            self._check_rev(row, rev)
+            recorded = self._recorded_approval(db, row, stage, artifact_id)
+            if recorded is not None:
+                return recorded
+            if not isinstance(evidence, dict) or not evidence.get("message_id") or not evidence.get("chat_id"):
+                raise DomainError("APPROVAL_EVIDENCE_REQUIRED", "inbound message evidence")
             art = db.execute("SELECT * FROM artifacts WHERE id=? AND job_id=? AND rev=?", (artifact_id, job_id, rev)).fetchone()
             if not art or not self._safe(art["path"]).is_file():
                 raise DomainError("INVALID_ARTIFACT", "artifact binding")
@@ -1278,8 +1315,7 @@ class JobStore:
                 db.execute("INSERT INTO stage_history VALUES (?,?,?,?,?,?,?)", (job_id, rev, seq, f"approve_{stage}", row["stage"], target, None))
                 db.execute("UPDATE jobs SET stage=? WHERE job_id=?", (target, job_id))
             db.commit()
-        return {"job_id": job_id, "rev": rev, "stage": stage, "artifact_id": artifact_id,
-                "job_stage": self.stage_of(job_id)}
+        return _approval_result(job_id, rev, stage, artifact_id, target or row["stage"], already_approved=False)
 
     def _advance_after_approval(self, job_id, rev, stage):
         """Approving a stage may move the job forward, but never backwards."""
@@ -1540,7 +1576,7 @@ class JobStore:
                       "error": row["error"], "artifacts": arts,
                       "stage": row["stage"], "origin": row["origin"], "stage_history": history,
                       "mode": payload.get("mode", "collaborative"),
-                      "requirements": payload.get("requirements", {})}
+                      "requirements": payload.get("requirements", {}), **_next_step(row["stage"])}
             repairs = db.execute(
                 "SELECT * FROM repair_chains WHERE job_id=? ORDER BY initial_rev, issue_id", (job_id,),
             ).fetchall()

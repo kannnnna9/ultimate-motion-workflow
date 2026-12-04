@@ -6,7 +6,7 @@ Repo ini menyimpan keputusan editorial, template episode dan tooling dalam satu 
 
 ## Status
 
-- **Versi** `2.2.4`. [Changelog](CHANGELOG.md#224---2026-12-03)
+- **Versi** `2.2.5`. [Changelog](CHANGELOG.md#225---2026-12-04)
 - **Pegangan cepat.** Untuk momen tersulit, Hermes menentukan aksi yang harus terbaca, posisi kamera yang memperlihatkannya, dan dua ciri yang membuat gaya pilihanmu terlihat pada subjek. [Pegangan untuk membuat shot](skills/motion-pipeline/SKILL.md#pegangan-cepat-saat-menggambar-shot)
 - **Aksi dari brief.** Hermes mencocokkan naskah, pose, dan preview dengan aksi yang kamu minta. Pada adegan benturan, Hermes memeriksa apa yang menghantam apa dan kapan akibatnya terlihat atau terdengar. [Panduan aksi](skills/motion-pipeline/SKILL.md#jaga-aksi-dari-brief-sampai-ke-layar)
 - **Penyutradaraan.** Beri Hermes brief dan batasan yang penting. Hermes memilih POV, framing, aksi, ekspresi, gerak kamera, dan ritme berdasarkan pengalaman yang ingin dibangun untuk penonton. [Standar Penyutradaraan](skills/motion-pipeline/SKILL.md#standar-penyutradaraan)
@@ -33,7 +33,7 @@ Untuk job baru, kirim brief dan batasannya. Hermes memilih pendekatan artistik d
 
 Untuk episode atau preset yang memakai alur v1, langkah berikut berjalan berurutan. Server menolak lompatan dengan `STAGE_ORDER`.
 
-Persetujuan **bisa berupa kalimat biasa** ("ya setuju", "oke lanjut", "sip gas"). Kalau kalimatmu ambigu — pertanyaan, pengandaian, atau menyetujui dua tahap sekaligus — UMP meminta kamu menegaskan sekali lagi alih-alih menebak. Bentuk `UMP APPROVE <job_id> <rev> <stage> <artifact_id>` tetap ada sebagai alternatif untuk mengunci persetujuan ke artefak tertentu.
+Persetujuan **bisa berupa kalimat biasa** ("Go", "setuju", "lanjut", "sip gas"). Satu balasan berlaku untuk artefak dari revisi yang sedang ditawarkan di DM itu. Sesudah riset disetujui, Hermes melanjutkan ke pemilihan style pada giliran yang sama. Kalau kalimatmu ambigu — pertanyaan, pengandaian, atau menyetujui dua tahap sekaligus — UMP meminta kamu menegaskan sekali lagi alih-alih menebak. Bentuk `UMP APPROVE <job_id> <rev> <stage> <artifact_id>` tetap ada sebagai alternatif untuk mengunci persetujuan ke artefak tertentu.
 
 1. **Kirim topik**, bukan brief lengkap. Hermes menyusun brief (audiens, durasi, sudut cerita), lalu kamu menyetujuinya cukup dengan kalimat biasa — "ya setuju" atau "oke lanjut".
 2. **Setujui riset.** Hermes mencari sumber nyata dan mencatatnya; naskah tidak bisa ditulis tanpa minimal satu sumber.

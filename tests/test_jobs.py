@@ -84,6 +84,67 @@ class JobStoreTests(unittest.TestCase):
         with self.assertRaisesRegex(DomainError, "APPROVAL_STAGE"):
             self.store.approve(job["job_id"], 1, "naskah", artifact["id"], evidence={"message_id":"m7","chat_id":"c7"})
 
+    def test_retry_returns_original_research_approval_and_next_action(self):
+        job = self.store.create("recorded research")["job_id"]
+        self._advance_to(job, "research_draft")
+        artifact = self._artifact(job, 1, "research", "research.json")
+        args = (job, 1, "research", artifact["id"])
+        first = self.store.approve(*args, evidence={"message_id": "original", "chat_id": "chat"})
+        before = self.store.get(job)
+        self.assertEqual(first.get("next_step"), "select_style")
+        self.assertIs(first.get("already_approved"), False)
+        self.assertEqual(before.get("next_step"), "select_style")
+
+        reopened = JobStore(self.root)
+        retry = reopened.approve(*args, evidence={"message_id": "retry", "chat_id": "chat"})
+        self.assertEqual(retry, {**first, "already_approved": True})
+        self.assertEqual(reopened.recorded_approval(*args), retry)
+        self.assertEqual(reopened.approve(*args), retry)
+        self.assertEqual(reopened.get(job), before)
+        with reopened._db() as db:
+            evidence = db.execute("SELECT message_id, chat_id FROM approvals").fetchall()
+        self.assertEqual([tuple(row) for row in evidence], [("original", "chat")])
+
+        reopened.advance(job, 1, "select_style", expect="research_approved", to="style_approved")
+        later = reopened.recorded_approval(*args)
+        self.assertEqual(later["job_stage"], "style_approved")
+        self.assertNotEqual(later.get("next_step"), "select_style")
+
+    def test_retry_requires_current_revision_and_exact_approved_artifact(self):
+        job = self.store.create("approval bindings")["job_id"]
+        self._advance_to(job, "research_draft")
+        artifact = self._artifact(job, 1, "research", "research.json")
+        args = (job, 1, "research", artifact["id"])
+        with self.assertRaisesRegex(DomainError, "APPROVAL_EVIDENCE_REQUIRED"):
+            self.store.approve(*args)
+        self.store.approve(*args, evidence={"message_id": "m", "chat_id": "c"})
+        other = self._artifact(job, 1, "research", "other.json")
+        self.assertIsNone(self.store.recorded_approval(job, 1, "research", other["id"]))
+        self.assertIsNone(self.store.recorded_approval(job, 1, "brief", artifact["id"]))
+
+        (self.root / artifact["path"]).write_bytes(b"changed bytes")
+        with self.assertRaisesRegex(DomainError, "INVALID_ARTIFACT"):
+            self.store.recorded_approval(*args)
+        with self.assertRaisesRegex(DomainError, "INVALID_ARTIFACT"):
+            self.store.approve(*args, evidence={"message_id": "retry", "chat_id": "c"})
+        self.store.revise(job, 1, {"brief": "new brief"})
+        with self.assertRaisesRegex(DomainError, "STALE_REVISION"):
+            self.store.recorded_approval(*args)
+
+    def test_retry_cannot_use_legacy_approval_without_hash_or_inbound_evidence(self):
+        for missing in ("artifact_sha256", "message_id", "chat_id"):
+            with self.subTest(missing=missing):
+                job = self.store.create("legacy approval")["job_id"]
+                self._advance_to(job, "research_draft")
+                artifact = self._artifact(job, 1, "research", "research.json")
+                args = (job, 1, "research", artifact["id"])
+                self.store.approve(*args, evidence={"message_id": "m", "chat_id": "c"})
+                with self.store._db() as db:
+                    db.execute(f"UPDATE approvals SET {missing}=NULL WHERE job_id=?", (job,))
+                self.assertIsNone(self.store.recorded_approval(*args))
+                with self.assertRaisesRegex(DomainError, "APPROVAL_EVIDENCE_REQUIRED"):
+                    self.store.approve(*args)
+
     def test_preview_requires_style_frame_approval_and_final_ready(self):
         job = self.store.create("approval sequence")
         self._advance_to(job["job_id"], "naskah_approved")
