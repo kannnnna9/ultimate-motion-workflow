@@ -372,7 +372,6 @@ class OperatorCommandBindingTests(unittest.TestCase):
             patch.object(tools, "_home", return_value=self.profile),
             patch.object(tools, "_event_key", return_value=key),
             patch.object(tools, "_EVENTS", {}),
-            patch.object(tools, "_turn_operator_text", return_value=""),
         ):
             tools._remember_command(
                 key, f"UMP APPROVE {JOB_ID} 7 brief AbCdEfGhIjKlMnOp", tools.time.monotonic(),

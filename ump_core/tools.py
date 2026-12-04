@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import copy
+import fcntl
 import hashlib
 import json
 import logging
@@ -13,11 +14,13 @@ import stat
 import subprocess
 import threading
 import time
+from contextlib import contextmanager
 from pathlib import Path
 
 from .assets import AssetStore
 from .composition import COMPOSITION_SCHEMA
-from .jobs import STAGE_KIND, DomainError, JobStore
+from .gateway import require_gateway_provenance
+from .jobs import APPROVAL_PREVIOUS_STAGE, STAGE_KIND, DomainError, JobStore
 from .worker import FIXTURES, ID, MEDIA, ROOT, _valid_words, episode_docs, owned, reconcile, submit, execute_run
 
 _APPROVAL = re.compile(
@@ -110,42 +113,25 @@ def inbound(event, gateway, **_):
     if getattr(raw, 'forward_origin', None) or getattr(raw, 'via_bot', None) or getattr(raw, 'is_automatic_forward', False):
         return
     text = event.text or ''
-    try:  # diagnostic: is the hook reached at all, and with what?
-        import os as _os, time as _time
-        with open(_os.path.expanduser('~/.hermes/ump/ump-hook.log'), 'a') as _fh:
-            _fh.write(f"{_time.time()} inbound text={text[:40]!r} mtype={event.message_type}\n")
-    except Exception:
-        pass
-    approval, unlock, voice, audio_import = (
-        _APPROVAL.fullmatch(text), _UNLOCK.fullmatch(text), _AUDIO.fullmatch(text), _AUDIO_IMPORT.fullmatch(text),
-    )
-    if not (((approval or unlock) and event.message_type == MessageType.TEXT and not event.media_urls)
-            or ((voice or audio_import) and len(event.media_urls or ()) == 1
-                and len(event.media_types or ()) == 1 and event.media_types[0].startswith('audio/'))):
-        # A plain sentence of approval ("Setuju", "Oke", "gas") is authorisation too.
-        # This guard used to return here, so the classifier below could never see
-        # anything except the exact command form — every short approval was dropped
-        # before reaching it.
-        if not (event.message_type == MessageType.TEXT and not event.media_urls and text.strip()):
-            return
+    is_text = event.message_type == MessageType.TEXT and not event.media_urls and bool(text.strip())
+    is_audio = ((_AUDIO.fullmatch(text) or _AUDIO_IMPORT.fullmatch(text))
+                and len(event.media_urls or ()) == 1 and len(event.media_types or ()) == 1
+                and event.media_types[0].startswith('audio/'))
+    if not (is_text or is_audio):
+        return
     if not gateway._is_user_authorized_for_source(source, allow_adapter_delegation=False):
         return
     key = (_home(), str(source.chat_id), str(source.user_id), str(event.message_id))
     now = time.monotonic()
+    if is_text:
+        _remember_command(key, text, now, thread_id=getattr(source, 'thread_id', '') or '',
+                          reply_to=getattr(event, 'reply_to_message_id', None))
+        return
     with _EVENT_LOCK:
-        # The operator's inbound text is the only evidence a gate may read.
-        # Assistant output never lands here, so the model cannot approve itself.
-        if text.strip() and not event.media_urls:
-            _EVENTS["__operator_text__"] = text
-        # The command form is decided here, where the real event is in hand.
-        # Tool calls may run in another process that never saw this update, so
-        # the map alone cannot be the evidence: the message itself is.
-        _remember_command(key, text, now)
-
-        for stale in [k for k, v in _EVENTS.items() if isinstance(v, tuple) and now - v[0] > 600]:
+        for stale in [k for k, v in _EVENTS.items() if now - v[0] > 600]:
             del _EVENTS[stale]
         if len(_EVENTS) < 512:
-            _EVENTS.setdefault(key, (now, text, event.media_urls[0] if (voice or audio_import) else None))
+            _EVENTS.setdefault(key, (now, text, event.media_urls[0]))
 
 
 def _event_key():
@@ -164,7 +150,7 @@ def classify_approval(text, awaiting):
     approval even when it contains an approval word, and a line that names two
     different artefacts is unclear rather than a guess between them.
     """
-    raw = (text or "").strip()
+    raw = (text or "").strip(" \t\r\n\u200b\ufeff")
     if not raw:
         return "unclear", None
     # The documented command form carries the stage verbatim, so it is decided
@@ -173,6 +159,8 @@ def classify_approval(text, awaiting):
     command = _APPROVAL.fullmatch(" ".join(raw.split()))
     if command:
         return "approve", command.group(3)
+    if raw.startswith(("'", '>')) or re.search(r'[\n\r"“”«»`]|\bUMP\s+(?:APPROVE|UNLOCK)\b', raw, re.I):
+        return "unclear", None
     low = " ".join(raw.lower().split())
     # A question about approving is not an approval ("setujui?", "harus setuju gak sih").
     words = set(re.findall(r"[a-z]+", low))
@@ -192,7 +180,11 @@ def classify_approval(text, awaiting):
 
     if phrase_hit(_REJECT_WORDS):
         return "reject", None
-    approve = phrase_hit(_APPROVE_WORDS)
+    if words & {"no", "not", "tidak", "nggak", "gak", "ga", "bukan"}:
+        return "reject", None
+    if words & {"bilang", "katanya", "contoh", "kutip", "tulis", "ketik", "ujar"}:
+        return "unclear", None
+    approve = phrase_hit(_APPROVE_WORDS) or bool(re.fullmatch(r"go[!.]*", low))
     if not approve:
         return "unclear", None
     named = {stage for stage, words in _STAGE_WORDS.items() if any(w in low for w in words)}
@@ -213,129 +205,145 @@ def classify_approval(text, awaiting):
 
 
 def _command_path():
-    """Where the gateway records explicit approval lines for later tool calls."""
+    """Profile-local offers and operator receipts shared with tool processes."""
     return _home() / 'ump' / 'approvals.json'
 
 
-def _remember_command(key, text, now):
-    """Persist an explicit `UMP APPROVE …` line, bound to this exact message.
-
-    The store is keyed by (chat, user, message_id) and every entry records the
-    message it came from, so an approval is still traceable to the inbound
-    update even when the tool call runs in a different process.
-    """
-    match = _APPROVAL.fullmatch(' '.join((text or '').split()))
-    unlock = _UNLOCK.fullmatch(' '.join((text or '').split()))
-    if not match and not unlock:
-        return
+@contextmanager
+def _approval_ledger():
+    """Keep gateway writes and tool claims atomic across processes."""
     path = _command_path()
-    path.parent.mkdir(mode=0o700, exist_ok=True)
-    try:
-        data = json.loads(path.read_text()) if path.exists() else {}
-    except (OSError, ValueError):
-        data = {}
-    stamp = f'{key[1]}:{key[2]}:{key[3]}'
-    if match:
-        data[stamp] = {
-            'command': ' '.join((text or '').split()), 'job': match.group(1), 'rev': int(match.group(2)),
-            'stage': match.group(3), 'artifact': match.group(4), 'at': now,
-        }
-    else:
-        data[stamp] = {
-            'command': ' '.join((text or '').split()), 'job': unlock.group(1),
-            'rev': int(unlock.group(2)), 'scope': unlock.group(3), 'at': now,
-        }
-    data = {k: v for k, v in data.items() if now - v.get('at', 0) <= 600}
-    tmp = path.with_suffix('.tmp')
-    tmp.write_text(json.dumps(data))
-    os.chmod(tmp, 0o600)
-    tmp.replace(path)
+    path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+    with path.with_suffix('.lock').open('a') as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        data = json.loads(path.read_text()) if path.is_file() else {}
+        yield data
+        tmp = path.with_suffix('.tmp')
+        tmp.write_text(json.dumps(data))
+        os.chmod(tmp, 0o600)
+        tmp.replace(path)
 
 
-def _claimed_command(expected, job_id, rev):
-    """True once this message has authorised this exact artefact."""
-    path = _command_path()
-    if not path.exists():
-        return False
+def _offer_key(key, thread_id):
+    return f'offer:{key[1]}:{key[2]}:{thread_id or ""}'
+
+
+def _earlier_message(first, second):
+    # Telegram's numeric message IDs increase within the chat.
+    return int(first) < int(second) if first.isdecimal() and second.isdecimal() else first != second
+
+
+def _offer_approval(store, job, artifact):
+    """Remember the review target returned to this Telegram conversation before its reply."""
     try:
         key = _event_key()
-    except DomainError:
+    except (ImportError, DomainError):
+        return
+    from gateway.session_context import get_session_env
+    current = store.get(job)
+    row = next((a for a in current['artifacts'] if a['id'] == artifact and a['rev'] == current['rev']), None)
+    if row is None:
+        return
+    stage = next((stage for stage, previous in APPROVAL_PREVIOUS_STAGE.items()
+                  if previous == current['stage'] and STAGE_KIND[stage] == row['kind']), None)
+    if stage is None:
+        return
+    target = {'job': job, 'rev': row['rev'], 'stage': stage, 'artifact': artifact}
+    slot = _offer_key(key, get_session_env('HERMES_SESSION_THREAD_ID'))
+    with _approval_ledger() as data:
+        previous = data.get(slot, {})
+        previous_id = previous.get('message_id', '')
+        if previous_id.isdecimal() and key[3].isdecimal() and int(previous_id) > int(key[3]):
+            return
+        targets = previous.get('targets', []) if previous_id == key[3] else []
+        if target not in targets:
+            targets.append(target)
+        data[slot] = {'message_id': key[3], 'targets': targets}
+
+
+def _remember_command(key, text, now, *, thread_id='', reply_to=None):
+    """Bind this inbound message to the exact command or a previously shown review target."""
+    lines = [line.strip(" \t\r\u200b\ufeff") for line in (text or '').strip().splitlines() if line.strip()]
+    if not lines:
+        return
+    command = ' '.join(lines[0].split())
+    match = _APPROVAL.fullmatch(command)
+    unlock = _UNLOCK.fullmatch(command)
+    if len(lines) > 1 and not (match and len(lines) == 2 and lines[1].lower() in ('go', 'lanjut')):
+        return
+    verdict, stage = classify_approval(lines[0], awaiting=None)
+    if not (match or unlock or verdict in ('approve', 'reject')):
+        return
+    stamp = f'{key[1]}:{key[2]}:{key[3]}'
+    with _approval_ledger() as data:
+        for expired in [k for k, v in data.items() if 'at' in v and not 0 <= now - v['at'] <= 600]:
+            del data[expired]
+        if stamp in data:
+            return
+        if match:
+            entry = {'job': match[1], 'rev': int(match[2]), 'stage': match[3], 'artifact': match[4],
+                     'command': command}
+        elif unlock:
+            entry = {'job': unlock[1], 'rev': int(unlock[2]), 'scope': unlock[3], 'command': command}
+        else:
+            offer = data.get(_offer_key(key, thread_id), {})
+            candidates = [t for t in offer.get('targets', ()) if stage is None or t['stage'] == stage]
+            offered_after = offer.get('message_id', '')
+            reply_matches_turn = not reply_to or _earlier_message(offered_after, str(reply_to))
+            if len(candidates) == 1 and _earlier_message(offered_after, key[3]) and reply_matches_turn:
+                entry = {**candidates[0], 'verdict': verdict}
+            else:
+                entry = {}  # An unbound reply cannot acquire a target on redelivery.
+        data[stamp] = {**entry, 'at': now}
+
+
+def _claimed_command(expected, job_id, rev, *, consume=True):
+    """Validate only the current DM receipt. Retries may reuse it for the identical approval."""
+    try:
+        key = _event_key()
+    except (ImportError, DomainError):
+        return False
+    if not _command_path().is_file():
         return False
     stamp = f'{key[1]}:{key[2]}:{key[3]}'
-    try:
-        data = json.loads(path.read_text())
-    except (OSError, ValueError):
-        return False
-    entry = data.get(stamp)
-    if not entry or time.monotonic() - entry.get('at', 0) > 600:
-        return False
-    matches = entry.get('command') == expected and entry.get('job') == job_id
-    if not matches:
+    with _approval_ledger() as data:
+        entry = data.get(stamp, {})
+        if (entry.get('job') != job_id or entry.get('rev') != rev or entry.get('used')
+                or not 0 <= time.monotonic() - entry['at'] <= 600):
+            return False
         approval = _APPROVAL.fullmatch(expected)
         if approval:
-            matches = (
-                entry.get('job') == job_id and entry.get('rev') == int(approval.group(2))
-                and entry.get('stage') == approval.group(3) and entry.get('artifact') == approval.group(4)
-            )
-        elif expected in {'brief', 'research', 'naskah', 'style', 'storyboard', 'script_style', 'preview'}:
-            matches = entry.get('job') == job_id and entry.get('stage') == expected
-    if not matches:
-        return False
-    if rev is not None and entry.get('rev') != rev:
-        return False
-    del data[stamp]
-    tmp = path.with_suffix('.tmp')
-    tmp.write_text(json.dumps(data))
-    os.chmod(tmp, 0o600)
-    tmp.replace(path)
-    return True
-
-
-def _turn_operator_text():
-    """The operator's inbound text for the current turn, or "" when absent."""
-    return _EVENTS.get("__operator_text__", "")
+            matches = entry.get('stage') == approval[3] and entry.get('artifact') == approval[4]
+        elif expected in STAGE_KIND:
+            matches = entry.get('stage') == expected
+        else:
+            matches = entry.get('command') == expected
+        if not matches:
+            return False
+        if entry.get('verdict') == 'reject':
+            raise DomainError('APPROVAL_REJECTED', 'the operator declined')
+        if consume:
+            entry['used'] = True
+        return True
 
 
 def _authorization(expected, job_id=None, rev=None, code="EXPLICIT_APPROVAL_REQUIRED"):
-    """Accept either the exact command line or a clear sentence of approval.
-
-    The exact `UMP APPROVE <job> <rev> <stage> <artifact>` form still works for
-    scripts and CLI use. For the operator in chat, the inbound message text is
-    classified: a clear approval for this artefact authorises it, a clear
-    approval for a different artefact is refused, and anything uncertain raises
-    APPROVAL_UNCLEAR so the caller asks instead of guessing.
-    """
-    # 1. the explicit command form, bound to the exact gateway event
+    require_gateway_provenance()
+    if job_id is not None:
+        if _claimed_command(expected, job_id, rev, consume=not bool(_APPROVAL.fullmatch(expected))):
+            return "ok"
+        raise DomainError("APPROVAL_UNCLEAR", "Check the current job stage. For a pending approval, show the "
+                          "current artifact in this chat and ask once for a plain reply such as Setuju or Go.")
     try:
         key = _event_key()
     except DomainError:
-        key = None
-    if key is not None:
-        with _EVENT_LOCK:
-            entry = _EVENTS.get(key)
-            if entry is not None and entry[1] == expected and time.monotonic() - entry[0] <= 600:
-                _EVENTS[key] = (entry[0], '', None)
-                return entry[2] if entry[2] is not None else "ok"
-    if _claimed_command(expected, job_id, rev):
-        return "ok"
-    # 2. a clear sentence of approval from the operator's inbound message
-    text = _turn_operator_text()
-    if job_id is not None:
-        verdict, stage = classify_approval(text, awaiting=expected)
-        if verdict == "reject":
-            raise DomainError("APPROVAL_REJECTED", "the operator declined")
-        if verdict == "approve" and stage == expected:
-            _consume_turn_text()
-            return "ok"
-        if verdict == "approve" or verdict == "unclear":
-            raise DomainError("APPROVAL_UNCLEAR", expected)
-    raise DomainError(code, 'the current operator message must approve this artefact')
-
-
-def _consume_turn_text():
-    """One operator message may authorise at most one artefact."""
+        raise DomainError(code, 'the current operator message must provide the requested attachment') from None
     with _EVENT_LOCK:
-        _EVENTS["__operator_text__"] = ""
+        entry = _EVENTS.get(key)
+        if entry and entry[1] == expected and time.monotonic() - entry[0] <= 600 and entry[2] is not None:
+            _EVENTS[key] = (entry[0], '', None)
+            return entry[2]
+    raise DomainError(code, 'the current operator message must provide the requested attachment')
 
 
 def _read_audio_attachment(requested):
@@ -814,6 +822,7 @@ def _job(store, action, payload):
             budget_ok=budget.get('decision') == 'allow', budget=budget,
         )
     if action == 'unlock':
+        require_gateway_provenance()
         scope = payload['scope']
         command = f'UMP UNLOCK {job} {rev} {scope}'
         if not _claimed_command(command, job, rev):
@@ -946,6 +955,11 @@ def _job(store, action, payload):
         if stage not in STAGE_KIND:
             raise DomainError('INVALID_APPROVAL', 'unknown approval stage')
         _artifact(store, job, artifact)
+        recorded = store.recorded_approval(job, rev, stage, artifact)
+        if recorded is not None:
+            return recorded
+        if current['stage'] != APPROVAL_PREVIOUS_STAGE.get(stage):
+            raise DomainError('APPROVAL_STAGE', f"{stage} is not awaiting approval at {current['stage']}")
         _authorization(f'UMP APPROVE {job} {rev} {stage} {artifact}', job, rev)
         key = _event_key()
         evidence = {'message_id': key[3], 'chat_id': key[1]}
@@ -999,6 +1013,7 @@ def dispatch(name, args, **_):
             else:
                 _check_keys(args, ('job_id', 'artifact_id'))
                 data = _artifact(store, _identifier(args['job_id']), _identifier(args['artifact_id']))
+                _offer_approval(store, data['job_id'], data['id'])
         return json.dumps({'ok': True, 'data': data}, ensure_ascii=False)
     except DomainError as exc:
         code, message = exc.code, str(exc)
@@ -1078,7 +1093,7 @@ SCHEMAS = {
             'additionalProperties': False,
         },
     },
-    'ump_job': _schema('Create, read, revise, annotate or record explicit UMP approval and bounded QA repair. Load ump:motion-pipeline.', {
+    'ump_job': _schema('Create, read, revise, annotate or record Telegram approval or repair a job. A plain operator reply approves the shown artifact. Follow next_step immediately after approval. Load ump:motion-pipeline.', {
         'action': {'type': 'string', 'enum': ['create', 'get', 'set_brief', 'research', 'write_naskah', 'import_naskah', 'select_style', 'revise', 'annotate', 'approve', 'write_composition', 'import_audio', 'synthesize_voice', 'lock', 'unlock', 'rollback', 'repair']},
         'payload': {**_job_payload_schema,
                     'description': 'create: brief [mode, requirements]; write_composition: job_id, rev, value with bounded HTML and pinned metadata; repair: job_id, rev, bound quality review, and optional patch or value; import_audio: job_id, rev, track_id, kind bound to the current Telegram audio caption. Never pass filesystem paths for a composition or audio track.'},
@@ -1087,7 +1102,7 @@ SCHEMAS = {
         'job_id': _identifier_type, 'rev': {'type': 'integer', 'minimum': 1},
         'target': {'type': 'string', 'enum': list(MEDIA)},
     }),
-    'ump_artifact': _schema('Look up a finished media artifact for delivery in the same turn.', {
+    'ump_artifact': _schema('Look up a finished artifact for delivery. Before asking for approval in Telegram, use this tool on the artifact you will show.', {
         'job_id': _identifier_type, 'artifact_id': _identifier_type,
     }),
 }

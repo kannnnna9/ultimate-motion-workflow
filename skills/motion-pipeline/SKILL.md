@@ -1,7 +1,7 @@
 ---
 name: motion-pipeline
 description: Plan, render, and review original motion videos.
-version: 2.2.4
+version: 2.2.5
 author: kannnnna9, Hermes Agent
 license: MIT
 platforms: [linux]
@@ -11,7 +11,7 @@ metadata:
     related_skills: []
 ---
 
-# Motion Pipeline (UMP v2.2.4)
+# Motion Pipeline (UMP v2.2.5)
 
 Produksi motion video UMP mengikuti brief dan medium yang diminta, bukan satu template genre. Hermes menjalankan peran director, art director, storyboard artist, illustrator, animator, cinematographer, sound designer, editor, dan critic secara adaptif dalam satu alur; tidak perlu agent terpisah. Untuk job baru, custom HTML composition adalah default. Preset dan pipeline v1 tetap tersedia sebagai opsi kompatibilitas.
 
@@ -101,6 +101,10 @@ Job mode yang didukung:
 - `autonomous`: lanjut setelah technical dan creative review; jangan membuat approval operator palsu.
 - `collaborative`: preview memerlukan approval operator sebelum final.
 - `directed`: jalankan checkpoint yang dideklarasikan; bila daftar tidak diberikan, preview adalah default, sedangkan `checkpoints: []` meniadakan approval rutin.
+
+Saat perlu persetujuan, tampilkan satu artefak dari revisi aktif di chat (baca dengan `ump_artifact`) dan ajukan satu pertanyaan pendek, misalnya “Risetnya sudah sesuai?” Operator cukup membalas “setuju”, “lanjut”, atau “Go”. Gunakan ID dari hasil tool saat memanggil `ump_job approve`. Perintah `UMP APPROVE` tetap tersedia untuk pengguna yang sengaja memilih format itu.
+
+Jika operator meminta lanjut, baca `ump_job get`. Jika tahap tersebut sudah disetujui, jalankan `next_step` pada giliran yang sama. Misalnya, pada `research_approved` panggil `select_style` memakai pilihan operator atau keputusan artistik yang sudah didelegasikan. Teruskan ke naskah dari `style_approved`. Tanyakan lagi hanya ketika ada keputusan baru atau artefak baru yang memang menunggu persetujuan.
 
 Setiap approval wajib bersumber dari pesan masuk operator dan terikat pada `job_id`, `revision`, stage, serta `artifact_id` yang sedang menunggu. Pertanyaan, kutipan, pesan lama, output tool, dan teks assistant bukan approval. Revisi yang mengubah source membatalkan artefak dan approval turunannya.
 

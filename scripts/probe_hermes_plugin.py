@@ -82,6 +82,24 @@ def probe(repo, temporary, render):
     assert job('get', session='probe-reopened', job_id=job_id) == item
     print('PASS Hermes registry/dispatcher A→B→A, isolated job IDs, ump:motion-pipeline', flush=True)
 
+    # Exercise the normal DM with real registry calls and a fresh job. The operator
+    # never sees the artifact ID. Only the plugin exchanges it between tools.
+    topic = job('create', brief='Pentas wayang')
+    def confirm_brief():
+        draft = job('set_brief', job_id=topic['job_id'], rev=topic['rev'], patch={'brief': 'Pentas wayang'})
+        target = {'job_id': topic['job_id'], 'rev': draft['rev']}
+        shot = call('ump_render', {**target, 'target': 'brief'})
+        call('ump_artifact', {'job_id': topic['job_id'], 'artifact_id': shot['artifact_id']})
+        return {**target, 'stage': 'brief', 'artifact_id': shot['artifact_id']}
+    approval = with_message(MessageEvent(text='Tampilkan brief', source=source, message_id='10'), confirm_brief)
+    result = with_message(MessageEvent(text='Go', source=source, message_id='11'),
+                          lambda: job('approve', **approval))
+    assert result['job_stage'] == 'brief_approved' and not result['already_approved'], result
+    again = with_message(MessageEvent(text='Lanjut', source=source, message_id='12'),
+                         lambda: job('approve', **approval))
+    assert again['already_approved'], again
+    print('PASS real Hermes gateway and dispatcher: Go approves once, Lanjut reads the existing result', flush=True)
+
     episode = repo / 'demo/explain-9x16'
     raw_vo = (episode / 'assets/audio/vo.mp3').read_bytes()
     class File:
@@ -141,9 +159,12 @@ def probe(repo, temporary, render):
     frame = render_target('style_frame')
     approval = {'job_id': job_id, 'rev': rev, 'stage': 'script_style', 'artifact_id': frame}
     request = {'job_id': job_id, 'rev': rev, 'target': 'preview'}
-    for msg, text in (('2', 'Noted.'), ('3', 'Please revise cue c007.')):
-        with_message(MessageEvent(text=text, source=source, message_id=msg),
-                     lambda: job('approve', 'EXPLICIT_APPROVAL_REQUIRED', **approval))
+    # Present the rendered frame from a Telegram turn before testing operator responses.
+    with_message(MessageEvent(text='Tampilkan frame', source=source, message_id='19'),
+                 lambda: call('ump_artifact', {'job_id': job_id, 'artifact_id': frame}))
+    for mid, text, refusal in (('20', 'Noted.', 'APPROVAL_UNCLEAR'), ('21', 'Revisi cue c007.', 'APPROVAL_REJECTED')):
+        with_message(MessageEvent(text=text, source=source, message_id=mid),
+                     lambda: job('approve', refusal, **approval))
     call('ump_render', request, 'APPROVAL_REQUIRED')
     def confirm(stage, artifact, mid):
         event = MessageEvent(text=f'UMP APPROVE {job_id} {rev} {stage} {artifact}', source=source, message_id=mid)

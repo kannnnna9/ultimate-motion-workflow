@@ -2,6 +2,14 @@
 
 Perubahan yang terlihat oleh pengguna dicatat di sini mengikuti [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) dan [Semantic Versioning](https://semver.org/).
 
+## [2.2.5] - 2026-12-04
+
+### Fixed
+
+- Balasan Telegram seperti “Go”, “setuju riset” dan “lanjut” kini terikat pada pesan operator dan artefak yang ditawarkan di percakapan itu. Bukti persetujuan bisa dibaca kembali ketika tool berjalan di proses lain.
+- UMP mengenali persetujuan yang sudah tercatat untuk artefak dan revisi yang sama. Dari `research_approved`, Hermes mendapat langkah `select_style` dan dapat langsung melanjutkan pekerjaan.
+- Jika Hermes menjalankan plugin dalam mode isolasi `host` yang menyembunyikan asal pesan Telegram, UMP memberi penjelasan spesifik saat persetujuan diperlukan.
+
 ## [2.2.4] - 2026-12-03
 
 ### Fixed
