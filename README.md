@@ -6,11 +6,11 @@ Repo ini menyimpan keputusan editorial, template episode dan tooling dalam satu 
 
 ## Status
 
-- **Versi** `2.2.5`. [Changelog](CHANGELOG.md#225---2026-12-04)
+- **Versi** `2.2.6`. [Changelog](CHANGELOG.md#226---2026-12-05)
 - **Pegangan cepat.** Untuk momen tersulit, Hermes menentukan aksi yang harus terbaca, posisi kamera yang memperlihatkannya, dan dua ciri yang membuat gaya pilihanmu terlihat pada subjek. [Pegangan untuk membuat shot](skills/motion-pipeline/SKILL.md#pegangan-cepat-saat-menggambar-shot)
 - **Aksi dari brief.** Hermes mencocokkan naskah, pose, dan preview dengan aksi yang kamu minta. Pada adegan benturan, Hermes memeriksa apa yang menghantam apa dan kapan akibatnya terlihat atau terdengar. [Panduan aksi](skills/motion-pipeline/SKILL.md#jaga-aksi-dari-brief-sampai-ke-layar)
 - **Penyutradaraan.** Beri Hermes brief dan batasan yang penting. Hermes memilih POV, framing, aksi, ekspresi, gerak kamera, dan ritme berdasarkan pengalaman yang ingin dibangun untuk penonton. [Standar Penyutradaraan](skills/motion-pipeline/SKILL.md#standar-penyutradaraan)
-- **Ilustrasi.** Kamu bisa menulis “buat kurir di gang hujan dengan gaya potongan kertas”, menyebut preset, atau memberi gambar acuan gaya. Hermes mengikuti pilihanmu dan memeriksa anatomi, bentuk benda, serta perspektif dari sudut kamera tiap adegan. Kalau gaya tidak disebut, Hermes memilihnya sesuai cerita. [Panduan ilustrasi](skills/motion-pipeline/SKILL.md#panduan-ilustrasi)
+- **Ilustrasi.** Kamu bisa menulis “buat kurir di gang hujan dengan gaya potongan kertas”, menyebut preset, atau memberi gambar acuan gaya. Hermes mengikuti pilihanmu. Saat tokoh meraih benda, Hermes menggambar pose tubuh, mengikuti genggaman, dan memeriksa ukuran benda saat kamera berganti. Kalau gaya tidak disebut, Hermes memilihnya sesuai cerita. [Panduan ilustrasi](skills/motion-pipeline/SKILL.md#panduan-ilustrasi)
 - **Alur utama.** Komposisi HTML kustom per revisi (`write_composition`) mendukung renderer offline yang bisa di-seek, aset dengan provenance, audio dan subtitle, QA gerak berbasis bukti, dan revision lock. Registry memiliki 19 preset `ready` dan satu `spec`. Preset v1 tersedia sebagai opsi.
 
 Style yang siap pakai: `dark-editorial`, `kinetic-bold`, `minimal-explainer`, `line-art`, `bauhaus`, `cyber-hud`, `flat-vector`, `collage`, `morph`, `paperclip`, `pixel`, `cel-boil`, `liquid`, `aurora-glass`, `synthwave`, `isometric`. Semuanya komposisi HyperFrames 1080×1920 yang datanya datang dari naskah, bukan template statis.
