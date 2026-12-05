@@ -1,7 +1,7 @@
 ---
 name: motion-pipeline
 description: Plan, render, and review original motion videos.
-version: 2.2.5
+version: 2.2.6
 author: kannnnna9, Hermes Agent
 license: MIT
 platforms: [linux]
@@ -11,7 +11,7 @@ metadata:
     related_skills: []
 ---
 
-# Motion Pipeline (UMP v2.2.5)
+# Motion Pipeline (UMP v2.2.6)
 
 Produksi motion video UMP mengikuti brief dan medium yang diminta, bukan satu template genre. Hermes menjalankan peran director, art director, storyboard artist, illustrator, animator, cinematographer, sound designer, editor, dan critic secara adaptif dalam satu alur; tidak perlu agent terpisah. Untuk job baru, custom HTML composition adalah default. Preset dan pipeline v1 tetap tersedia sebagai opsi kompatibilitas.
 
@@ -19,7 +19,7 @@ Produksi motion video UMP mengikuti brief dan medium yang diminta, bukan satu te
 
 Untuk momen tersulit, ambil kondisi awal dan hasil yang diminta langsung dari brief pengguna. Jika konsep awal sudah menampilkan hasil itu terlalu cepat, kembalikan subjek atau benda ke posisi awalnya sebelum menyusun shot. Isi tiga baris pendek di *shot/action plan* yang sudah ada.
 
-- **Aksi.** “Awalnya ___, lalu ___ bergerak terhadap ___, akhirnya ___.” Cek frame awal dan akhir berdampingan. Apa yang baru muncul, berpindah, atau diketahui di akhir? Untuk momen hening, perubahan bisa sekecil arah tatapan.
+- **Aksi.** “Awalnya ___, lalu ___ bergerak terhadap ___, akhirnya ___.” Bandingkan apa yang terlihat di frame awal dan akhir. Jika tokoh meraih benda, sketsakan kedua pose tubuh utuh sebelum memilih crop. Bila benda di luar jangkauan, majukan tubuh sampai tangan bisa menyentuhnya. Untuk momen hening, perubahan bisa sekecil arah tatapan.
 - **Kamera.** “Penonton perlu melihat/merasakan ___, jadi dari posisi ___ mereka bisa melihat ___.” Pilih menggunakan petunjuk di bawah. Sebutkan bagian gambar yang akan membawa informasi itu.
 - **Ilustrasi.** “Gaya ___ akan terlihat dari ___ dan ___.” Pilih dua ciri yang bisa ditunjuk pada subjek di layar ponsel, misalnya tepi sapuan dan warna kertas. Bawa ciri yang sama ke pose berikutnya.
 
@@ -42,7 +42,7 @@ Di *shot/action plan* internal, pakai satu pertanyaan untuk tiap momen penting. 
    | Mengikuti arah dan jarak | Ikuti subjek melewati penanda ruang. Pakai parallax bila lapisan dekat dan jauh membantu. | Posisi subjek berubah terhadap penanda itu. |
    | Merasakan ragu, takut, atau lega | Pilih jarak yang memperlihatkan gestur lalu tahan selama reaksi berkembang. | Perubahan pada mata, postur, atau napas. |
 
-4. **Jaga kontinuitas ruang dan bentuk.** Periksa arah tatapan, lintasan, orientasi, dan sambungan antarbagian saat subjek atau sudut kamera berubah. Dalam frame vertikal, letakkan aksi dan petunjuk penting di area yang mudah terbaca di ponsel.
+4. **Jaga kontinuitas ruang dan bentuk.** Bandingkan frame terakhir sebelum cut dan frame pertama sesudahnya. Lacak arah tatapan, lintasan, orientasi benda, dan ukurannya terhadap acuan di kedalaman yang sama, misalnya telapak yang memegangnya. Saat kamera mendekat, keduanya ikut membesar. Pada ukuran ponsel, periksa apakah tumpang tindih mengubah arti aksi. Jika ujung bambu terlihat masuk ke mulut padahal tokoh memegangnya, geser tangan atau sudut pandang hingga genggamannya terbaca.
 5. **Periksa dampaknya di preview.** Cari perubahan yang bisa ditunjuk pada aksi, informasi, atau emosi. Kalau beberapa momen terasa sama, cari penyebabnya dan revisi satu pilihan yang paling berpengaruh pada aksi, POV, framing, atau durasi shot.
 
 Misalnya, saat Nara melihat kunang-kunang berkedip, tahan cukup lama agar penonton menangkap jedanya. Ungkap kedipan balasan dari bagian lain frame, lalu beri waktu untuk melihat perubahan ekspresi Nara. Jeda dan reaksi membuat hubungan kedua kedipan terbaca sebelum narasi menamainya.
@@ -52,6 +52,8 @@ Misalnya, saat Nara melihat kunang-kunang berkedip, tahan cukup lama agar penont
 Jika brief meminta aksi yang menentukan makna adegan, catat satu kalimat di *shot/action plan* sebelum menulis naskah. Sebutkan siapa melakukan apa, apa yang bergerak terhadap apa, dan perubahan yang perlu terlihat. Misalnya, “Berang-berang mengangkat kerang dengan kedua kaki depan, lalu memukulkannya ke batu yang bertumpu di dada hingga cangkang retak.” Saat menulis atau merevisi VO, cocokkan maknanya dengan kalimat itu sebelum merekam suara. Gaya dan pilihan shot tetap mengikuti brief.
 
 Dalam studi pose, telusuri benda yang sama sebelum, saat, dan sesudah aksi. Untuk pengambilan kerang, perlihatkan peralihan dari pasir ke genggaman. Untuk pukulan, pertahankan genggaman sepanjang ayunan dan gunakan saat kerang menyentuh batu sebagai acuan bunyi ketuk dan awal retak. Bila cerita menghendaki akibat yang tertunda, tampilkan petunjuk yang menghubungkannya dengan penyebab.
+
+Misalnya, Ayu menggeser bilah bambu agar bayangan belalang mengecil. Dalam satu kemungkinan shot, lampu, tangan dan kelir terlihat dari samping. Siku Ayu membuka dan bahunya maju. Telapak dan kedua ujung bilah berpindah bersama, belalang mendekati kelir, lalu bayangannya mengecil. Saat memeriksa render, bandingkan posisi genggaman, kedua ujung bilah, dan bayangan di awal, tengah, dan akhir gerakan.
 
 Di preview, lihat momen itu tanpa suara pada ukuran ponsel. **Apa yang benar-benar bergerak dan apa akibatnya?** Untuk adegan bersuara, putar kembali dengan audio pada kecepatan normal untuk memeriksa waktu aksi, bunyi, dan VO yang dipakai. Catat aksi dari brief di `intent`, kejadian yang terlihat di `actual`, dan waktu buktinya di `time_ms`. Jika kaki mengetuk sementara kerang tetap diam di atas batu, beri observasi `fail` dan perbaiki gerak kerangnya. Bila gambar sudah tepat tetapi narasi menukar aksi, perbaiki naskah dan VO. Bila bukti untuk menilai aksi belum tersedia, gunakan `pending_review`.
 

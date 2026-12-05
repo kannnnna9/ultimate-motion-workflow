@@ -2,6 +2,13 @@
 
 Perubahan yang terlihat oleh pengguna dicatat di sini mengikuti [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) dan [Semantic Versioning](https://semver.org/).
 
+## [2.2.6] - 2026-12-05
+
+### Changed
+
+- Panduan ilustrasi mengarahkan Hermes untuk menggambar tubuh saat meraih dan menggenggam, menyesuaikan tumpuan saat sasaran jauh, dan menjaga satu telapak pada lengan yang bergerak. Panduan reaksi mengaitkan tatapan dan putaran wajah dengan pemicu di adegan.
+- Panduan kamera memberi contoh cara memperlihatkan genggaman, gerak benda kaku, dan akibatnya di layar. Pada pergantian shot, Hermes membandingkan ukuran benda dengan acuan di dekatnya.
+
 ## [2.2.5] - 2026-12-04
 
 ### Fixed
