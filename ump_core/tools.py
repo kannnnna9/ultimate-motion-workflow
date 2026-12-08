@@ -101,6 +101,14 @@ def _store():
     return JobStore(root)
 
 
+def _resolve_hermes_home():
+    try:
+        return _home()
+    except ImportError:
+        raw = os.environ.get('HERMES_HOME')
+        return Path(raw).expanduser().resolve() if raw else (Path.home() / '.hermes').resolve()
+
+
 def inbound(event, gateway, **_):
     """Observe original gateway metadata; this hook runs before gateway authorization."""
     from gateway.platforms.event import MessageType
@@ -780,6 +788,23 @@ def _job(store, action, payload):
         'unlock': (('job_id', 'rev', 'scope'), ()),
         'rollback': (('job_id', 'rev', 'source_rev'), ()),
         'repair': (('job_id', 'rev', 'review'), ('initial_rev', 'issue_id', 'request_id', 'patch', 'value')),
+        'check_subagent_config': ((), ('configured_providers',)),
+        'prepare_illustrator_handoff': (
+            ('job_id', 'rev', 'beats'),
+            ('word_timings', 'style_id', 'duration_frames', 'audio', 'revision_round', 'revision_feedback', 'configured_providers'),
+        ),
+        'apply_illustrator_output': (
+            ('job_id', 'rev', 'output'),
+            ('composition_meta', 'revision_round', 'configured_providers'),
+        ),
+        'prepare_critic_handoff': (
+            ('job_id', 'rev', 'artifact_id'),
+            ('holds', 'beats', 'revision_round', 'configured_providers'),
+        ),
+        'evaluate_critic_report': (
+            ('job_id', 'rev', 'artifact_id', 'report'),
+            ('revision_round', 'configured_providers'),
+        ),
     }.get(action)
     if shape is None:
         raise DomainError('INVALID_ACTION', 'unsupported job operation')
@@ -790,6 +815,13 @@ def _job(store, action, payload):
             raise DomainError('INVALID_PAYLOAD', 'brief must be text up to 12000 characters')
         return store.create(brief, mode=payload.get('mode', 'collaborative'),
                             requirements=payload.get('requirements'))
+    if action == 'check_subagent_config':
+        from .subagent import inspect_delegation_config
+
+        return inspect_delegation_config(
+            _resolve_hermes_home(),
+            configured_providers=payload.get('configured_providers'),
+        )
     job = _identifier(payload['job_id'])
     current = store.get(job)
     if action in _STAGE_ROUTES:
@@ -837,6 +869,53 @@ def _job(store, action, payload):
         return store.unlock_scope(job, rev, scope, evidence=evidence)
     if rev != current['rev']:
         raise DomainError('STALE_REVISION', f"expected {current['rev']}")
+    if action == 'prepare_illustrator_handoff':
+        from .subagent import build_illustrator_handoff
+
+        return build_illustrator_handoff(
+            store, job, rev,
+            hermes_home=_resolve_hermes_home(),
+            beats=payload['beats'],
+            word_timings=payload.get('word_timings'),
+            style_id=payload.get('style_id'),
+            duration_frames=payload.get('duration_frames'),
+            audio=payload.get('audio'),
+            revision_round=payload.get('revision_round', 0),
+            revision_feedback=payload.get('revision_feedback'),
+            configured_providers=payload.get('configured_providers'),
+        )
+    if action == 'apply_illustrator_output':
+        from .subagent import apply_illustrator_output
+
+        return apply_illustrator_output(
+            store, job, rev, payload['output'],
+            hermes_home=_resolve_hermes_home(),
+            composition_meta=payload.get('composition_meta'),
+            revision_round=payload.get('revision_round', 0),
+            configured_providers=payload.get('configured_providers'),
+        )
+    if action == 'prepare_critic_handoff':
+        from .subagent import build_critic_handoff
+
+        art = _artifact(store, job, _identifier(payload['artifact_id']))
+        return build_critic_handoff(
+            store, job, rev, art,
+            hermes_home=_resolve_hermes_home(),
+            holds=payload.get('holds'),
+            beats=payload.get('beats'),
+            revision_round=payload.get('revision_round'),
+            configured_providers=payload.get('configured_providers'),
+        )
+    if action == 'evaluate_critic_report':
+        from .subagent import evaluate_critic_report
+
+        art = _artifact(store, job, _identifier(payload['artifact_id']))
+        return evaluate_critic_report(
+            store, job, rev, art, payload['report'],
+            hermes_home=_resolve_hermes_home(),
+            revision_round=payload.get('revision_round'),
+            configured_providers=payload.get('configured_providers'),
+        )
     if action == 'lock':
         return store.lock_scope(job, rev, payload['scope'])
     if action == 'rollback':
@@ -1179,6 +1258,17 @@ _job_payload_schema = {
                 'additionalProperties': False,
             },
         },
+        'configured_providers': {'type': 'array', 'items': {'type': 'string', 'minLength': 1}},
+        'beats': {'type': 'array', 'minItems': 1, 'items': {'type': 'object'}},
+        'word_timings': {'type': 'array', 'items': {'type': 'object'}},
+        'duration_frames': {'type': 'integer', 'minimum': 1, 'maximum': 3600},
+        'audio': {'type': 'object'},
+        'revision_round': {'type': 'integer', 'minimum': 0, 'maximum': 10},
+        'revision_feedback': {'type': 'object'},
+        'output': {'type': 'object'},
+        'composition_meta': {'type': 'object'},
+        'holds': {'type': 'array', 'items': {'type': 'object'}},
+        'report': {'type': 'object'},
     },
     'additionalProperties': False,
 }
@@ -1210,9 +1300,9 @@ SCHEMAS = {
         },
     },
     'ump_job': _schema('Create, read, revise, annotate or record Telegram approval or repair a job. A plain operator reply approves the shown artifact. Follow next_step immediately after approval. Load ump:motion-pipeline.', {
-        'action': {'type': 'string', 'enum': ['create', 'get', 'set_brief', 'research', 'write_naskah', 'import_naskah', 'select_style', 'revise', 'annotate', 'approve', 'write_composition', 'import_audio', 'synthesize_voice', 'synthesize_bgm', 'synthesize_sfx', 'lock', 'unlock', 'rollback', 'repair']},
+        'action': {'type': 'string', 'enum': ['create', 'get', 'set_brief', 'research', 'write_naskah', 'import_naskah', 'select_style', 'revise', 'annotate', 'approve', 'write_composition', 'import_audio', 'synthesize_voice', 'synthesize_bgm', 'synthesize_sfx', 'lock', 'unlock', 'rollback', 'repair', 'check_subagent_config', 'prepare_illustrator_handoff', 'apply_illustrator_output', 'prepare_critic_handoff', 'evaluate_critic_report']},
         'payload': {**_job_payload_schema,
-                    'description': 'create: brief [mode, requirements]; write_composition: job_id, rev, value with bounded HTML and pinned metadata; repair: job_id, rev, bound quality review, and optional patch or value; import_audio: job_id, rev, track_id, kind bound to the current Telegram audio caption; synthesize_bgm: job_id, rev, track_id, duration_ms [mood, style_id, seed]; synthesize_sfx: job_id, rev, track_id, duration_ms, sfx_cues [seed]. Never pass filesystem paths for a composition or audio track.'},
+                    'description': 'create: brief [mode, requirements]; write_composition: job_id, rev, value with bounded HTML and pinned metadata; repair: job_id, rev, bound quality review, and optional patch or value; check_subagent_config / prepare_illustrator_handoff / apply_illustrator_output / prepare_critic_handoff / evaluate_critic_report: Opsi A single-profile multimodal subagent orchestration. Never pass filesystem paths for a composition or audio track.'},
     }),
     'ump_render': _schema('Start a nonblocking run for the specified job revision: a document snapshot (brief, research, naskah, style_decision) or a render (style_frame, preview, final).', {
         'job_id': _identifier_type, 'rev': {'type': 'integer', 'minimum': 1},

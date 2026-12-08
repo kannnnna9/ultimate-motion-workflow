@@ -550,6 +550,291 @@ def _interval_is_held(start_s: float, end_s: float, dt_s: float, declared_holds:
     return False
 
 
+def _rgb24_to_luma_half(frame_mv: memoryview, w: int = 180, h: int = 320) -> bytearray:
+    """Downsample decoded RGB24 frame by 2x2 stride into 90x160 integer luma."""
+    hw = w // 2
+    hh = h // 2
+    out = bytearray(hw * hh)
+    stride = w * 3
+    idx = 0
+    for y in range(hh):
+        base = (y * 2) * stride
+        for x in range(hw):
+            off = base + (x * 2) * 3
+            out[idx] = (frame_mv[off] + (frame_mv[off + 1] << 1) + frame_mv[off + 2]) >> 2
+            idx += 1
+    return out
+
+
+_LUMA_SAMPLE_XS = tuple(range(12, 78, 3))
+_LUMA_SAMPLE_YS = tuple(range(16, 144, 3))
+_LUMA_SAMPLE_COUNT = len(_LUMA_SAMPLE_XS) * len(_LUMA_SAMPLE_YS)
+
+
+def _compensated_content_delta(
+    luma0: bytearray,
+    luma1: bytearray,
+    gw: int = 90,
+    gh: int = 160,
+) -> float:
+    """Estimate content change ratio after removing small camera pan/zoom drift."""
+    xs = _LUMA_SAMPLE_XS if gw == 90 else tuple(range(gw // 8, max(gw // 8 + 1, gw - gw // 8), 3))
+    ys = _LUMA_SAMPLE_YS if gh == 160 else tuple(range(gh // 10, max(gh // 10 + 1, gh - gh // 10), 3))
+    n_samples = len(xs) * len(ys)
+    if n_samples == 0:
+        return 0.0
+
+    seen_int: set[tuple[int, int]] = set()
+    best_ratio = 1.0
+    best_dx = 0
+    best_dy = 0
+
+    def _eval_int_shift(dx: int, dy: int) -> float:
+        nonlocal best_ratio, best_dx, best_dy
+        if (dx, dy) in seen_int:
+            return 1.0
+        seen_int.add((dx, dy))
+        changed = 0
+        for y in ys:
+            y1 = y + dy
+            if y1 < 0 or y1 >= gh:
+                return 1.0
+            row0 = y * gw
+            row1 = y1 * gw
+            for x in xs:
+                x1 = x + dx
+                if x1 < 0 or x1 >= gw:
+                    return 1.0
+                if abs(luma1[row1 + x1] - luma0[row0 + x]) > 8:
+                    changed += 1
+        ratio = changed / n_samples
+        if ratio < best_ratio:
+            best_ratio = ratio
+            best_dx = dx
+            best_dy = dy
+        return ratio
+
+    # Stage 1: Coarse translation grid (put (0, 0) first)
+    _eval_int_shift(0, 0)
+    for dy in (-8, -4, 0, 4, 8):
+        for dx in (-8, -4, 0, 4, 8):
+            _eval_int_shift(dx, dy)
+
+    # Stage 2: Fine integer refinement around best coarse translation
+    cx, cy = best_dx, best_dy
+    for oy in (-2, -1, 0, 1, 2):
+        dy = cy + oy
+        if abs(dy) > 12:
+            continue
+        for ox in (-2, -1, 0, 1, 2):
+            dx = cx + ox
+            if abs(dx) > 10:
+                continue
+            _eval_int_shift(dx, dy)
+
+    # Stage 3: Half-pixel bilinear offsets around refined translation
+    fx, fy = best_dx, best_dy
+    for hdx in (-1, 0):
+        # x + fx - 0.5 -> average (x + fx - 1) and (x + fx); +0.5 -> (x + fx) and (x + fx + 1)
+        changed = 0
+        valid = True
+        for y in ys:
+            y1 = y + fy
+            if y1 < 0 or y1 >= gh:
+                valid = False
+                break
+            row0 = y * gw
+            row1 = y1 * gw
+            for x in xs:
+                x_left = x + fx + hdx
+                if x_left < 0 or x_left + 1 >= gw:
+                    valid = False
+                    break
+                p1 = (luma1[row1 + x_left] + luma1[row1 + x_left + 1]) >> 1
+                if abs(p1 - luma0[row0 + x]) > 8:
+                    changed += 1
+            if not valid:
+                break
+        if valid:
+            best_ratio = min(best_ratio, changed / n_samples)
+
+    for hdy in (-1, 0):
+        changed = 0
+        valid = True
+        for y in ys:
+            y_top = y + fy + hdy
+            if y_top < 0 or y_top + 1 >= gh:
+                valid = False
+                break
+            row0 = y * gw
+            row1a = y_top * gw
+            row1b = (y_top + 1) * gw
+            for x in xs:
+                x1 = x + fx
+                if x1 < 0 or x1 >= gw:
+                    valid = False
+                    break
+                p1 = (luma1[row1a + x1] + luma1[row1b + x1]) >> 1
+                if abs(p1 - luma0[row0 + x]) > 8:
+                    changed += 1
+            if not valid:
+                break
+        if valid:
+            best_ratio = min(best_ratio, changed / n_samples)
+
+    # Stage 4: Small uniform Ken Burns zoom around center (45.0, 80.0)
+    half_w = gw * 0.5
+    half_h = gh * 0.5
+    for scale in (0.96, 0.98, 1.02, 1.04):
+        changed = 0
+        valid = True
+        for y in ys:
+            ry = half_h + (y - half_h) * scale + fy
+            y0 = int(math.floor(ry))
+            if y0 < 0 or y0 + 1 >= gh:
+                valid = False
+                break
+            wy = ry - y0
+            iwy = 1.0 - wy
+            row0 = y * gw
+            row1a = y0 * gw
+            row1b = (y0 + 1) * gw
+            for x in xs:
+                rx = half_w + (x - half_w) * scale + fx
+                x0 = int(math.floor(rx))
+                if x0 < 0 or x0 + 1 >= gw:
+                    valid = False
+                    break
+                wx = rx - x0
+                iwx = 1.0 - wx
+                p00 = luma1[row1a + x0]
+                p01 = luma1[row1a + x0 + 1]
+                p10 = luma1[row1b + x0]
+                p11 = luma1[row1b + x0 + 1]
+                p1 = iwy * (iwx * p00 + wx * p01) + wy * (iwx * p10 + wx * p11)
+                if abs(p1 - luma0[row0 + x]) > 8.0:
+                    changed += 1
+            if not valid:
+                break
+        if valid:
+            best_ratio = min(best_ratio, changed / n_samples)
+
+    return best_ratio
+
+
+def summarize_static_windows(
+    windows: list[dict[str, Any]],
+    *,
+    sample_fps: int | float = 1,
+    max_consecutive_static: int | float = 3,
+    declared_holds: list[dict[str, Any]] | None = None,
+) -> dict[str, Any]:
+    """Summarize decoded motion windows with optional declared_holds exemption."""
+    import statistics
+
+    fps_val = float(sample_fps)
+    if fps_val <= 0:
+        raise QualityError("sample_fps must be positive")
+    dt = 1.0 / fps_val
+    max_streak = float(max_consecutive_static)
+    if not windows:
+        return {
+            "status": "pass",
+            "sample_fps": fps_val,
+            "frame_count": 0,
+            "median_change_ratio": 0.0,
+            "median_content_change_ratio": 0.0,
+            "static_seconds": 0.0,
+            "longest_static_streak": 0.0,
+            "camera_only_seconds": 0.0,
+            "suspect_dead_zones": [],
+            "windows": [],
+        }
+
+    ratios: list[float] = []
+    content_ratios: list[float] = []
+    out_windows: list[dict[str, Any]] = []
+    static_seconds = 0.0
+    camera_only_seconds = 0.0
+    longest_streak = 0.0
+    current_streak = 0.0
+    dead_zones: list[dict[str, Any]] = []
+    dead_run: list[dict[str, Any]] = []
+
+    def _flush_dead_run() -> None:
+        if not dead_run:
+            return
+        start_val = float(dead_run[0]["start_s"])
+        end_val = float(dead_run[-1]["end_s"])
+        dur = end_val - start_val
+        if dur >= max_streak - 1e-9:
+            has_static = any(item["static"] for item in dead_run)
+            has_cam = any(item.get("camera_only") for item in dead_run)
+            kind = "static" if (has_static and not has_cam) else ("camera_only" if (has_cam and not has_static) else "mixed")
+            dead_zones.append({
+                "from": round(start_val, 3),
+                "to": round(end_val, 3),
+                "duration_s": round(dur, 3),
+                "kind": kind,
+                "mean_raw_delta": round(sum(float(item["change_ratio"]) for item in dead_run) / len(dead_run), 6),
+                "mean_content_delta": round(
+                    sum(float(item.get("content_change_ratio", item["change_ratio"])) for item in dead_run) / len(dead_run),
+                    6,
+                ),
+            })
+        dead_run.clear()
+
+    for win in windows:
+        start_s = float(win["start_s"])
+        end_s = float(win["end_s"])
+        ratio = float(win["change_ratio"])
+        content_ratio = float(win.get("content_change_ratio", ratio))
+        is_static = bool(win["static"])
+        is_camera_only = bool(win.get("camera_only", False))
+        held = _interval_is_held(start_s, end_s, dt, declared_holds)
+        is_exempt = bool((is_static or is_camera_only) and held)
+        ratios.append(ratio)
+        content_ratios.append(content_ratio)
+        if is_static and not is_exempt:
+            static_seconds += dt
+            current_streak += dt
+            if current_streak > longest_streak:
+                longest_streak = current_streak
+        else:
+            current_streak = 0.0
+        if is_camera_only and not is_exempt:
+            camera_only_seconds += dt
+        entry = {
+            **win,
+            "content_change_ratio": round(content_ratio, 6),
+            "camera_only": is_camera_only,
+            "exempt": is_exempt,
+        }
+        out_windows.append(entry)
+        if (is_static or is_camera_only) and not is_exempt:
+            dead_run.append(entry)
+        else:
+            _flush_dead_run()
+    _flush_dead_run()
+
+    median_ratio = round(float(statistics.median(ratios)), 6) if ratios else 0.0
+    median_content = round(float(statistics.median(content_ratios)), 6) if content_ratios else 0.0
+    longest_rounded = round(longest_streak, 3)
+    status = "pending_review" if longest_streak > max_streak + 1e-9 else "pass"
+    return {
+        "status": status,
+        "sample_fps": fps_val,
+        "frame_count": len(out_windows) + 1,
+        "median_change_ratio": median_ratio,
+        "median_content_change_ratio": median_content,
+        "static_seconds": round(static_seconds, 3),
+        "longest_static_streak": longest_rounded,
+        "camera_only_seconds": round(camera_only_seconds, 3),
+        "suspect_dead_zones": dead_zones,
+        "windows": out_windows,
+    }
+
+
 def measure_static_seconds(
     video_path: str | Path,
     *,
@@ -558,13 +843,14 @@ def measure_static_seconds(
     max_consecutive_static: int | float = 3,
     declared_holds: list[dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
-    """Measure static-frame streaks from decoded downscaled RGB24 frames.
+    """Measure static-frame streaks and camera-drift-only windows from decoded RGB24 frames.
 
     Flags `status="pending_review"` when unexplained static consecutive windows
     exceed `max_consecutive_static` seconds (default 3s). Windows covered by a
     declared hold (`{"from": s, "to": s, "change": "..."}`) are exempted.
+    Also detects `camera_only_seconds` and `suspect_dead_zones` where raw pixels
+    change only due to small camera pan/zoom while frame content stays static.
     """
-    import statistics
     import subprocess
 
     fps_val = float(sample_fps)
@@ -605,18 +891,19 @@ def measure_static_seconds(
             "sample_fps": fps_val,
             "frame_count": n_frames,
             "median_change_ratio": 0.0,
+            "median_content_change_ratio": 0.0,
             "static_seconds": 0.0,
             "longest_static_streak": 0.0,
+            "camera_only_seconds": 0.0,
+            "suspect_dead_zones": [],
             "windows": [],
         }
 
     dt = 1.0 / fps_val
     mv = memoryview(raw)
+    lumas = [_rgb24_to_luma_half(mv[i * frame_bytes : (i + 1) * frame_bytes], w, h) for i in range(n_frames)]
     windows: list[dict[str, Any]] = []
-    ratios: list[float] = []
-    static_seconds = 0.0
-    longest_streak = 0.0
-    current_streak = 0.0
+    threshold = float(min_delta_ratio)
 
     for idx in range(1, n_frames):
         f0 = mv[(idx - 1) * frame_bytes : idx * frame_bytes]
@@ -627,38 +914,29 @@ def measure_static_seconds(
             if abs(r1 - r0) + abs(g1 - g0) + abs(b1 - b0) > 18
         )
         ratio = changed / total_pixels
-        ratios.append(ratio)
+        content_ratio = _compensated_content_delta(lumas[idx - 1], lumas[idx], w // 2, h // 2)
         start_s = (idx - 1) * dt
         end_s = idx * dt
-        is_static = ratio < float(min_delta_ratio)
-        is_exempt = bool(is_static and _interval_is_held(start_s, end_s, dt, declared_holds))
-        if is_static and not is_exempt:
-            static_seconds += dt
-            current_streak += dt
-            if current_streak > longest_streak:
-                longest_streak = current_streak
-        else:
-            current_streak = 0.0
+        is_static = ratio < threshold
+        is_camera_only = bool(not is_static and content_ratio < threshold)
         windows.append(
             {
                 "start_s": round(start_s, 3),
                 "end_s": round(end_s, 3),
                 "change_ratio": round(ratio, 6),
+                "content_change_ratio": round(content_ratio, 6),
                 "static": is_static,
-                "exempt": is_exempt,
+                "camera_only": is_camera_only,
+                "exempt": False,
             }
         )
 
-    median_ratio = round(float(statistics.median(ratios)), 6) if ratios else 0.0
-    longest_rounded = round(longest_streak, 3)
-    status = "pending_review" if longest_streak > float(max_consecutive_static) + 1e-9 else "pass"
-    return {
-        "status": status,
-        "sample_fps": fps_val,
-        "frame_count": n_frames,
-        "median_change_ratio": median_ratio,
-        "static_seconds": round(static_seconds, 3),
-        "longest_static_streak": longest_rounded,
-        "windows": windows,
-    }
+    summary = summarize_static_windows(
+        windows,
+        sample_fps=fps_val,
+        max_consecutive_static=max_consecutive_static,
+        declared_holds=declared_holds,
+    )
+    summary["frame_count"] = n_frames
+    return summary
 

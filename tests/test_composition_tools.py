@@ -217,6 +217,7 @@ class MotionPipelineSkillContractTests(unittest.TestCase):
             "tempat-lingkungan.md",
             "camera-rig.md",
             "kit-9x16.md",
+            "subagent-visual.md",
         ):
             with self.subTest(ref=ref_name):
                 self.assertIn(f"references/{ref_name}", self.lower)
