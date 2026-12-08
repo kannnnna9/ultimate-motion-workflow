@@ -579,9 +579,9 @@ html, body {
   left: 0;
   width: 1080px;
   height: 140px;
-  padding: 48px 64px 0 64px;
+  padding: 36px 64px 0 64px;
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   justify-content: space-between;
   z-index: 20;
   pointer-events: none;
@@ -607,6 +607,23 @@ html, body {
   width: 0%;
   background: var(--ump-accent);
   border-radius: inherit;
+}
+
+.ump-chapter-badge {
+  position: absolute;
+  top: 66px;
+  left: 64px;
+  z-index: 20;
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  font-family: var(--ump-font-mono);
+  font-size: 22px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--ump-accent);
+  pointer-events: none;
 }
 
 /* Scene layer */
@@ -1042,5 +1059,19 @@ html, body {
     radial-gradient(circle at 76% 24%, rgba(245, 158, 11, 0.26) 0%, transparent 52%),
     radial-gradient(circle at 30% 72%, rgba(249, 115, 22, 0.20) 0%, transparent 52%),
     linear-gradient(180deg, rgba(245, 158, 11, 0.14) 0%, rgba(234, 88, 12, 0.10) 54%, transparent 100%);
+}
+
+.ump-atmo-ocean {
+  background:
+    radial-gradient(circle at 72% 18%, rgba(254, 240, 138, 0.24) 0%, transparent 46%),
+    radial-gradient(circle at 32% 62%, rgba(56, 189, 248, 0.22) 0%, transparent 56%),
+    linear-gradient(180deg, rgba(224, 242, 254, 0.42) 0%, rgba(125, 211, 252, 0.22) 44%, rgba(14, 116, 144, 0.26) 100%);
+}
+
+.ump-atmo-sky {
+  background:
+    radial-gradient(circle at 78% 16%, rgba(253, 224, 71, 0.28) 0%, transparent 42%),
+    radial-gradient(circle at 22% 36%, rgba(255, 255, 255, 0.28) 0%, transparent 48%),
+    linear-gradient(180deg, rgba(186, 230, 253, 0.46) 0%, rgba(224, 242, 254, 0.28) 54%, rgba(240, 249, 255, 0.16) 100%);
 }
 

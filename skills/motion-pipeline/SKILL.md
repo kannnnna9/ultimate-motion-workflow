@@ -94,7 +94,7 @@ Jika `vision_analyze` gagal membaca contact sheet atau gambar besar, ambil **sat
 
 Hindari mengubah explainer menjadi tumpukan slide kotak putih (`.ump-stage-frame`). Untuk storytelling & explainer kontinu, bangun **satu dunia visual full-bleed (`1080×1920`)** memakai [`UMPKit.createWorld`](references/camera-rig.md) dan primitif tema 20-style di [`references/kit-9x16.md`](references/kit-9x16.md).
 
-- **Camera Rig & Parallax (`references/camera-rig.md`):** `UMPKit.createWorld({ style })` -> `world.atmosphere('space'|'tropical'|'rain'|'dry')`, `world.layer({ id, depth })`, `world.camera.{key, cut, hold}` (eksplisit tanpa auto-breathing), `world.beat({ start, end, onSeek })`, `world.mountTimeline({ fps: 30, durationFrames })`.
+- **Camera Rig & Parallax (`references/camera-rig.md`):** `UMPKit.createWorld({ style })` -> `world.atmosphere('tropical'|'ocean'|'sky'|'rain'|'dry'|'space')` (`'space'` gelap khusus malam/antariksa; hindari di adegan siang/`flat-vector`), `world.layer({ id, depth })`, `world.beatGroup(id)` + `.add(layer, node)` (isolasi lintas layer), `world.camera.{key, cut, hold}` (eksplisit tanpa auto-breathing), `world.beat({ start, end, group, onSeek })`, `world.mountTimeline({ fps: 30, durationFrames })`, serta `.ump-chapter-badge` (`top: 66px` di `world.screenLayer`) agar aman di bawah progress bar.
 - **Safe-Zone & Primitif SVG (`references/kit-9x16.md`):** Zona aman `y: 0–140` (top), `y: 152–1380` (dunia/stage), **larang taruh konten di `y >= 1440`** (zona subtitle & kontrol bottom). Primitif `map.{indonesia, asiaAustralia, world}` & `science.earthTilt` mendukung `frameless: true` dan `fit: 'cover'|'contain'`; `theme.semantic.cold` (biru/teal = dingin/basah/H) vs `warm` (merah/oranye = panas/kering/L) terkunci; `createScene` tetap ada untuk beat kartu berstruktur (`header: false`, `frameless: true`).
 - **Karaoke & Audio Offline:** Gunakan `subtitle_mode: "web"`, `subtitle_effect: "karaoke"`, `draws_speech_text: false` (opsional `karaoke_style`), maks `duration_frames = 3600`. Audio offline memakai `synthesize_bgm`, `synthesize_sfx` (maks 64 cue), dan `"audio_mix": {"normalize": true, "target_lufs": -14.0, "true_peak_db": -1.5, "duck_bgm_db": -10.0}`.
 
@@ -103,11 +103,14 @@ Hindari mengubah explainer menjadi tumpukan slide kotak putih (`.ump-stage-frame
 <link rel="stylesheet" href="kit/ump-shell.css"><script src="kit/ump-kit.js"></script></head><body>
 <div class="ump-canvas"></div><script>
 const w = UMPKit.createWorld({ style: 'flat-vector' });
-const bg = w.atmosphere('space');
+const bg = w.atmosphere('tropical'); // hindari 'space' di adegan siang/cerah
 const hero = w.layer({ id: 'hero', depth: 1.0 });
+const fg = w.layer({ id: 'fg', depth: 1.25 });
+const b1 = w.beatGroup('b1'); // isolasi elemen lintas layer per beat
+b1.add(fg, badgeNode);
 w.camera.key(0, { x: 540, y: 800, zoom: 1.0 }).hold(0, 2.2, { change: 'sinar dan kemiringan bumi animasi masuk' })
   .cut(2.5, { x: 540, y: 780, zoom: 1.15 }).hold(2.5, 6.0, { change: 'angin muson menggambar panah ke Nusantara' });
-w.beat({ start: 0, end: 2.5, onSeek: ({ localProgress }) => { bg.style.opacity = '1'; hero.replaceChildren(UMPKit.science.earthTilt({ progress: localProgress, fit: 'cover' })); } });
+w.beat({ start: 0, end: 2.5, group: b1, onSeek: ({ localProgress }) => { bg.style.opacity = '1'; hero.replaceChildren(UMPKit.science.earthTilt({ progress: localProgress, fit: 'cover' })); } });
 w.beat({ start: 2.5, end: 6.0, onSeek: ({ localProgress, t }) => { hero.replaceChildren(UMPKit.map.asiaAustralia({ monsoon: 'wet-west', windProgress: localProgress, phase: t * 0.6, frameless: true })); } });
 w.mountTimeline({ fps: 30, durationFrames: 180 });
 </script></body></html>

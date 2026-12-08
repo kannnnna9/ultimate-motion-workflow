@@ -38,9 +38,12 @@ Menambahkan layer atmosfer gradien full-bleed (nol URL eksternal, harmonis denga
 - `'tropical'` — atmosfer tropis hangat khatulistiwa
 - `'rain'` — atmosfer lembap hujan / muson barat
 - `'dry'` — atmosfer kering kemarau / angin timur
+- `'ocean'` — atmosfer laut siang cerah (matahari lembut ke birunya samudra)
+- `'sky'` — atmosfer langit siang terbuka (gradasi biru langit + cahaya cerah)
+- **Peringatan `'space'`:** hanya untuk adegan ruang angkasa atau malam hari karena memiliki latar gelap pekat; JANGAN dipakai pada adegan siang/`flat-vector`.
 
 ```js
-const atmoSpace = world.atmosphere('space');
+const atmoSky   = world.atmosphere('tropical');
 const atmoRain  = world.atmosphere('rain', { opacity: 0 });
 ```
 
@@ -70,14 +73,20 @@ world.camera
   .hold(4.5, 7.2, { change: 'arus angin muson dingin bergerak dari Asia membawa hujan ke Nusantara' });
 ```
 
-### 5. Beat Callbacks & Mount Timeline (`world.mountTimeline`)
+### 5. Beat Callbacks, BeatGroup & Mount Timeline (`world.mountTimeline`)
+
+Untuk mengisolasi node statis/dekoratif yang tersebar di beberapa parallax layer (`bgGrid`, `heroMap`, `fgClouds`) agar otomatis tersembunyi di luar rentang `[start, end)` beat-nya, ikat node tersebut ke `world.beatGroup(id)` lalu kirimkan ke `world.beat({ group })`:
 
 ```js
+const b1 = world.beatGroup('beat-1');
+const b1Badge = b1.add(fgClouds, calloutEl);
+
 world.beat({
   start: 0,
   end: 4.5,
+  group: b1,
   onSeek({ localProgress }) {
-    atmoSpace.style.opacity = '1';
+    atmoSky.style.opacity = '1';
     atmoRain.style.opacity = '0';
     heroMap.replaceChildren(
       UMPKit.science.earthTilt({ tiltDeg: 23.5, progress: localProgress, fit: 'cover' })
@@ -89,7 +98,7 @@ world.beat({
   start: 4.5,
   end: 10.0,
   onSeek({ localProgress, t }) {
-    atmoSpace.style.opacity = '0';
+    atmoSky.style.opacity = '0';
     atmoRain.style.opacity = '1';
     heroMap.replaceChildren(
       UMPKit.map.asiaAustralia({ monsoon: 'wet-west', windProgress: localProgress, phase: t * 0.6, frameless: true })
@@ -97,14 +106,17 @@ world.beat({
   },
 });
 
+// Catatan helper angka: countTo WAJIB 4 argumen numerik (target, t, start, end[, decimals])
+const pctLabel = UMPKit.anim.countTo(100, 0.5, 0, 1);
+
 const api = world.mountTimeline({ fps: 30, durationFrames: 300 });
 ```
 
-`world.mountTimeline(...)` otomatis mendaftarkan `window.UMP`, menghitung pose kamera di setiap frame, menerapkan transform parallax ke semua `layer`, menjalankan beat yang aktif, serta langsung memanggil `api.seek(0)` sehingga **frame 0 tidak pernah kosong**.
+`world.mountTimeline(...)` otomatis mendaftarkan `window.UMP`, menghitung pose kamera di setiap frame, menerapkan transform parallax ke semua `layer`, mengelola visibilitas `el` dan `group`, menjalankan beat yang aktif, serta langsung memanggil `api.seek(0)` sehingga **frame 0 tidak pernah kosong**.
 
 ## Zona Aman pada Mode Full-Bleed
 
 Meskipun dunia visual full-bleed membentang di `1080×1920`:
 - Jangan taruh teks informasi penting di **`y >= 1440`** (zona subtitle karaoke & kontrol OS player) maupun **`y < 60`**.
 - Fokus informasi hero idealnya berada di **`y: 160–1380`**.
-- Di `world.screenLayer`, cukup tampilkan penanda konteks ringan (mis. badge bab + progress tipis di zona atas); biarkan visual peta/sains berbicara penuh di belakangnya tanpa kartu/kotak putih yang memotong dunia.
+- Di `world.screenLayer`, gunakan `.ump-zone-top` (progress rail berada di `y: 36–44px`) dan slot `.ump-chapter-badge` (`top: 66px; left: 64px;`) agar badge bab tidak menabrak progress bar; biarkan visual peta/sains berbicara penuh di belakangnya tanpa kartu/kotak putih yang memotong dunia.

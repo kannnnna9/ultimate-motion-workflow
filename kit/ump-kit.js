@@ -286,6 +286,15 @@
   }
 
   function countTo(target, t, start, end, decimals) {
+    if (
+      arguments.length < 4 ||
+      typeof target !== 'number' || !isFinite(target) ||
+      typeof t !== 'number' || !isFinite(t) ||
+      typeof start !== 'number' || !isFinite(start) ||
+      typeof end !== 'number' || !isFinite(end)
+    ) {
+      throw new Error('UMPKit.anim.countTo(target, t, start, end) requires 4 numeric arguments');
+    }
     var p = easeOutCubic(invLerp(start, end, t));
     var val = target * p;
     return decimals ? val.toFixed(decimals) : String(Math.round(val));
@@ -1679,12 +1688,36 @@
         layers.push({ id: id, depth: depth, el: node });
         return node;
       },
+      beatGroup: function (id) {
+        var groupId = String(id || ('group-' + beats.length));
+        var nodes = [];
+        return {
+          id: groupId,
+          nodes: nodes,
+          add: function (layerNode, childEl) {
+            if (!childEl) return childEl;
+            if (childEl.setAttribute) {
+              childEl.setAttribute('data-beat-group', groupId);
+            }
+            if (childEl.style) {
+              childEl.style.opacity = '0';
+              childEl.style.visibility = 'hidden';
+            }
+            if (layerNode && typeof layerNode.appendChild === 'function') {
+              layerNode.appendChild(childEl);
+            }
+            nodes.push(childEl);
+            return childEl;
+          },
+        };
+      },
       beat: function (bOpts) {
         bOpts = bOpts || {};
         var rec = {
           start: bOpts.start === undefined ? 0 : Number(bOpts.start),
           end: bOpts.end === undefined ? 1e9 : Number(bOpts.end),
           el: bOpts.el || null,
+          group: bOpts.group || null,
           fadeIn: bOpts.fadeIn,
           fadeOut: bOpts.fadeOut,
           onSeek: bOpts.onSeek || null,
@@ -1704,12 +1737,29 @@
             applyCamera(cam);
             beats.forEach(function (b) {
               var on = ctx.rawT >= b.start && ctx.rawT < b.end;
-              if (b.el) {
-                b.el.classList.toggle('is-active', on);
+              var targets = [];
+              if (b.el) targets.push(b.el);
+              if (b.group) {
+                var grpNodes = Array.isArray(b.group)
+                  ? b.group
+                  : (Array.isArray(b.group.nodes) ? b.group.nodes : []);
+                for (var gi = 0; gi < grpNodes.length; gi += 1) {
+                  if (grpNodes[gi] && targets.indexOf(grpNodes[gi]) === -1) {
+                    targets.push(grpNodes[gi]);
+                  }
+                }
+              }
+              if (targets.length) {
                 var defaultFi = b.start <= 0.001 ? 0 : 0.18;
                 var env = on ? sceneEnvelope(ctx.rawT, b.start, b.end, b.fadeIn === undefined ? defaultFi : b.fadeIn, b.fadeOut === undefined ? 0.18 : b.fadeOut) : 0;
-                b.el.style.opacity = on ? fx(env) : '0';
-                b.el.style.visibility = on ? 'visible' : 'hidden';
+                for (var ti = 0; ti < targets.length; ti += 1) {
+                  var node = targets[ti];
+                  if (node.classList) node.classList.toggle('is-active', on);
+                  if (node.style) {
+                    node.style.opacity = on ? fx(env) : '0';
+                    node.style.visibility = on ? 'visible' : 'hidden';
+                  }
+                }
               }
               if (on && typeof b.onSeek === 'function') {
                 b.onSeek({

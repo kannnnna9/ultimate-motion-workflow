@@ -1927,7 +1927,7 @@ def _render_timeout_seconds(duration_frames: int | float | None = None) -> float
     if frames <= 1800:
         return base
     import math
-    return max(base, float(math.ceil(600.0 + 0.17 * frames)))
+    return max(base, float(math.ceil(600.0 + 0.25 * frames)))
 
 
 def _run_budget_check(store, directory, workload, projection, report, phase, started_monotonic):
@@ -1949,7 +1949,6 @@ def _run_budget_check(store, directory, workload, projection, report, phase, sta
     budget = resources.check_budget(sample, phase_projection['data_root_bytes'], workload)
     check = {'phase': phase, 'sample': sample, 'budget': budget}
     report['budget_checks'].append(check)
-    report['latest_probe'] = sample
     prev_budget = report.get('budget')
     if budget['decision'] == 'allow' and isinstance(prev_budget, dict):
         effective_budget = dict(budget)
@@ -1964,6 +1963,7 @@ def _run_budget_check(store, directory, workload, projection, report, phase, sta
     else:
         effective_budget = budget
     report['budget'] = effective_budget
+    report['latest_probe'] = dict(sample, projected_temp_bytes=effective_budget.get('projected_temp_bytes'))
     if report['disk_before'] is None:
         report['disk_before'] = _disk_summary(sample)
     report['wall_time_seconds'] = round(time.monotonic() - started_monotonic, 6)
@@ -2009,7 +2009,8 @@ def execute_run(store: JobStore, run_id: str, argv=None):
                     composition = payload.get('composition') if custom else {}
                     metadata = composition.get('metadata', {}) if isinstance(composition, dict) else {}
                     duration_frames = metadata.get('duration_frames') if isinstance(metadata, dict) else None
-                    deadline = render_started + _render_timeout_seconds(duration_frames)
+                    render_timeout = _render_timeout_seconds(duration_frames)
+                    deadline = render_started + render_timeout
                     audio_enabled = isinstance(metadata, dict) and metadata.get('audio_enabled') is True
                     workload = 'custom_render' if custom else 'legacy_render'
                     projection = resources.estimate_render_projection(workload, audio_enabled=audio_enabled)
@@ -2018,6 +2019,7 @@ def execute_run(store: JobStore, run_id: str, argv=None):
                         'status': 'running',
                         'workload': workload,
                         'backend': _resource_backend(custom),
+                        'timeout_seconds': render_timeout,
                         'projection': projection,
                         'budget_checks': [],
                         'budget': None,
@@ -2060,6 +2062,11 @@ def execute_run(store: JobStore, run_id: str, argv=None):
                         data_root=store.root, root=Path('/'), temp_root=sandbox.SHM_ROOT,
                     )
                     resource_report['disk_after'] = _disk_summary(final_sample)
+                    final_sample['projected_temp_bytes'] = (
+                        resource_report['budget']['projected_temp_bytes']
+                        if isinstance(resource_report.get('budget'), dict)
+                        else None
+                    )
                     resource_report['latest_probe'] = final_sample
                 except (OSError, ValueError) as exc:
                     resource_report['disk_after_error'] = str(exc)[:300]
@@ -2087,6 +2094,11 @@ def execute_run(store: JobStore, run_id: str, argv=None):
                         data_root=store.root, root=Path('/'), temp_root=sandbox.SHM_ROOT,
                     )
                     resource_report['disk_after'] = _disk_summary(final_sample)
+                    final_sample['projected_temp_bytes'] = (
+                        resource_report['budget']['projected_temp_bytes']
+                        if isinstance(resource_report.get('budget'), dict)
+                        else None
+                    )
                     resource_report['latest_probe'] = final_sample
                 except (OSError, ValueError) as probe_exc:
                     resource_report['disk_after_error'] = str(probe_exc)[:300]

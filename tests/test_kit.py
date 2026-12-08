@@ -455,6 +455,114 @@ class KitAndSafeZoneTests(unittest.TestCase):
         self.assertEqual(res["snaps"]["3.99"]["cam"]["x"], 640)
         self.assertEqual(res["snaps"]["4"]["cam"], {"x": 380, "y": 680, "zoom": 1.8, "rot": 0})
 
+    def test_beat_group_isolates_cross_layer_elements_count_to_guard_and_top_bar_clearance(self):
+        html = """<!doctype html><html><head><meta charset="utf-8">
+        <link rel="stylesheet" href="kit/ump-shell.css"><script src="kit/ump-kit.js"></script>
+        </head><body><div class="ump-canvas"></div><script>
+        window.__TEST_RESULTS__ = (() => {
+          const countErrors = [];
+          for (const args of [[], [100], [100, 0.5], [100, 0.5, 0], [100, NaN, 0, 1], [100, 0.5, 0, undefined]]) {
+            try { UMPKit.anim.countTo(...args); countErrors.push(false); }
+            catch (e) { countErrors.push(String(e).includes('requires 4 numeric arguments')); }
+          }
+          const countValid = UMPKit.anim.countTo(100, 1, 0, 1);
+
+          const w = UMPKit.createWorld({ style: 'flat-vector' });
+          const top = document.createElement('div');
+          top.className = 'ump-zone-top';
+          const track = document.createElement('div');
+          track.className = 'ump-progress-track';
+          const fill = document.createElement('div');
+          fill.className = 'ump-progress-fill';
+          track.appendChild(fill);
+          top.appendChild(track);
+          const badge = document.createElement('div');
+          badge.className = 'ump-chapter-badge';
+          badge.textContent = 'BAB 01';
+          w.screenLayer.append(top, badge);
+
+          const far = w.layer({ id: 'far', depth: 0.3 });
+          const hero = w.layer({ id: 'hero', depth: 1.0 });
+          const fg = w.layer({ id: 'fg', depth: 1.4 });
+
+          const g1 = w.beatGroup('b1');
+          const g1Far = g1.add(far, document.createElement('div'));
+          const g1Fg = g1.add(fg, document.createElement('div'));
+          const g2 = w.beatGroup('b2');
+          const g2Hero = g2.add(hero, document.createElement('div'));
+          const g2Fg = g2.add(fg, document.createElement('div'));
+          const arrEl = document.createElement('div');
+          hero.appendChild(arrEl);
+
+          w.camera.key(0, { x: 540, y: 800, zoom: 1.0 }).cut(2.0, { x: 600, y: 760, zoom: 1.2 });
+          w.beat({ start: 0, end: 2.0, group: g1 });
+          w.beat({ start: 2.0, end: 4.0, group: g2 });
+          w.beat({ start: 2.0, end: 4.0, group: [arrEl] });
+          const api = w.mountTimeline({ fps: 30, durationFrames: 120 });
+
+          const rootRect = w.root.getBoundingClientRect();
+          const trackRect = track.getBoundingClientRect();
+          const badgeRect = badge.getBoundingClientRect();
+          const readNode = (el) => ({
+            vis: el.style.visibility,
+            op: Number(el.style.opacity),
+            active: el.classList.contains('is-active'),
+            grp: el.getAttribute('data-beat-group'),
+          });
+          api.seek(0.5);
+          const at05 = {
+            g1Far: readNode(g1Far),
+            g1Fg: readNode(g1Fg),
+            g2Hero: readNode(g2Hero),
+            g2Fg: readNode(g2Fg),
+            arrEl: readNode(arrEl),
+          };
+          api.seek(2.5);
+          const at25 = {
+            g1Far: readNode(g1Far),
+            g1Fg: readNode(g1Fg),
+            g2Hero: readNode(g2Hero),
+            g2Fg: readNode(g2Fg),
+            arrEl: readNode(arrEl),
+          };
+          return {
+            countErrors,
+            countValid,
+            trackBottom: trackRect.bottom - rootRect.top,
+            badgeTop: badgeRect.top - rootRect.top,
+            at05,
+            at25,
+          };
+        })();
+        </script></body></html>"""
+
+        res = self._stage_and_eval_html(html, lambda pg, _ws: pg.evaluate("() => window.__TEST_RESULTS__"))
+        self.assertEqual(res["countErrors"], [True, True, True, True, True, True])
+        self.assertEqual(res["countValid"], "100")
+        self.assertLessEqual(res["trackBottom"], 48)
+        self.assertGreaterEqual(res["badgeTop"], 64)
+
+        self.assertEqual(res["at05"]["g1Far"]["grp"], "b1")
+        self.assertTrue(res["at05"]["g1Far"]["active"])
+        self.assertEqual(res["at05"]["g1Far"]["vis"], "visible")
+        self.assertGreater(res["at05"]["g1Far"]["op"], 0.9)
+        self.assertTrue(res["at05"]["g1Fg"]["active"])
+        self.assertFalse(res["at05"]["g2Hero"]["active"])
+        self.assertEqual(res["at05"]["g2Hero"]["vis"], "hidden")
+        self.assertEqual(res["at05"]["g2Hero"]["op"], 0)
+        self.assertFalse(res["at05"]["g2Fg"]["active"])
+        self.assertFalse(res["at05"]["arrEl"]["active"])
+
+        self.assertFalse(res["at25"]["g1Far"]["active"])
+        self.assertEqual(res["at25"]["g1Far"]["vis"], "hidden")
+        self.assertEqual(res["at25"]["g1Far"]["op"], 0)
+        self.assertFalse(res["at25"]["g1Fg"]["active"])
+        self.assertTrue(res["at25"]["g2Hero"]["active"])
+        self.assertEqual(res["at25"]["g2Hero"]["vis"], "visible")
+        self.assertGreater(res["at25"]["g2Hero"]["op"], 0.9)
+        self.assertTrue(res["at25"]["g2Fg"]["active"])
+        self.assertTrue(res["at25"]["arrEl"]["active"])
+
 
 if __name__ == "__main__":
     unittest.main()

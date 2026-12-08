@@ -369,6 +369,7 @@ class WorkerV230ProjectionAndDurationTests(unittest.TestCase):
                 'data_root_free_bytes': 20 * 1024**3,
                 'data_root_used_bytes': 1 * 1024**3,
                 'temp_free_bytes': 8 * 1024**3,
+                'projected_temp_bytes': 0,
                 'root_device': 1,
                 'data_root_device': 1,
                 'memory_headroom_bytes': 2 * 1024**3,
@@ -381,9 +382,19 @@ class WorkerV230ProjectionAndDurationTests(unittest.TestCase):
             self.assertEqual(report['budget']['decision'], 'allow')
             self.assertGreater(report['budget']['projected_bytes'], 0)
             self.assertGreater(report['budget']['projected_temp_bytes'], 0)
+            self.assertEqual(
+                report['latest_probe']['projected_temp_bytes'],
+                report['budget']['projected_temp_bytes'],
+            )
+            self.assertGreater(report['latest_probe']['projected_temp_bytes'], 0)
             saved = json.loads((run_dir / 'resources.json').read_text(encoding='utf-8'))
             self.assertGreater(saved['budget']['projected_bytes'], 0)
             self.assertGreater(saved['budget']['projected_temp_bytes'], 0)
+            self.assertEqual(
+                saved['latest_probe']['projected_temp_bytes'],
+                saved['budget']['projected_temp_bytes'],
+            )
+            self.assertGreater(saved['latest_probe']['projected_temp_bytes'], 0)
 
     def test_duration_cap_boundary(self):
         from ump_core import composition
@@ -405,8 +416,8 @@ class WorkerV230ProjectionAndDurationTests(unittest.TestCase):
         self.assertEqual(exc_info.exception.code, 'DURATION_LIMIT_EXCEEDED')
 
         self.assertEqual(worker._render_timeout_seconds(1800), 900.0)
-        self.assertEqual(worker._render_timeout_seconds(1801), 907.0)
-        self.assertEqual(worker._render_timeout_seconds(3600), 1212.0)
+        self.assertEqual(worker._render_timeout_seconds(1801), 1051.0)
+        self.assertEqual(worker._render_timeout_seconds(3600), 1500.0)
         with patch.object(worker, 'RUN_TIMEOUT', 0.2):
             self.assertEqual(worker._render_timeout_seconds(3600), 0.2)
 
