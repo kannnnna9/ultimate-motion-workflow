@@ -14,7 +14,8 @@ from .jobs import DomainError
 MAX_COMPOSITION_BYTES = 1_048_576
 MAX_PROJECT_BYTES = 8 * 1024 * 1024
 MAX_REVISION_BYTES = 10 * 1024 * 1024
-MAX_DURATION_FRAMES = 1_800
+MAX_DURATION_FRAMES = 3_600
+MAX_VIDEO_DURATION_MS = MAX_DURATION_FRAMES * 1000 // 30
 _COMPOSITION_FIELDS = {
     "html",
     "width",
@@ -33,7 +34,7 @@ MAX_AUDIO_TRACKS = 8
 MAX_AUDIO_TRACK_BYTES = 20 * 1024 * 1024
 MAX_PINNED_AUDIO_BYTES = 80 * 1024 * 1024
 MAX_AUDIO_DURATION_MS = 600_000
-MAX_SPEECH_ANCHORS = 32
+MAX_SPEECH_ANCHORS = 64
 MAX_SPEECH_ANCHOR_OFFSET_MS = 1_000
 _ASSET_ID = re.compile(r"[a-z][a-z0-9_-]{0,47}\Z")
 _AUDIO_TRACK_ID = re.compile(r"[a-z][a-z0-9_-]{0,47}\Z")
@@ -67,6 +68,51 @@ COMPOSITION_SCHEMA = {
         "subtitles_enabled": {"type": "boolean"},
         "subtitle_mode": {"type": "string", "enum": ["none", "ass", "web"]},
         "subtitle_effect": {"type": ["string", "null"], "enum": ["karaoke", None]},
+        "style_id": {"type": "string", "pattern": "^[a-z][a-z0-9_-]{0,47}$"},
+        "karaoke_style": {
+            "type": "object",
+            "properties": {
+                "theme": {"type": "string", "pattern": "^[a-z][a-z0-9_-]{0,47}$"},
+                "font_name": {"type": "string", "maxLength": 64},
+                "font_fallback": {"type": "array", "minItems": 1, "maxItems": 6, "items": {"type": "string", "maxLength": 64}},
+                "font_size": {"type": "integer", "minimum": 18, "maximum": 112},
+                "bold": {"type": "boolean"},
+                "outline": {"type": "number", "minimum": 0, "maximum": 8},
+                "shadow": {"type": "number", "minimum": 0, "maximum": 8},
+                "margin_l": {"type": "integer", "minimum": 0, "maximum": 1080},
+                "margin_r": {"type": "integer", "minimum": 0, "maximum": 1080},
+                "margin_v": {"type": "integer", "minimum": 0, "maximum": 1920},
+                "max_words_per_cue": {"type": "integer", "minimum": 1, "maximum": 8},
+                "anchor": {"type": "string", "const": "bottom-center"},
+                "inactive_color": {"type": "string", "maxLength": 48},
+                "active_color": {"type": "string", "maxLength": 48},
+                "outline_color": {"type": "string", "maxLength": 48},
+                "pill_bg": {"type": "string", "maxLength": 48},
+                "pill_border": {"type": "string", "maxLength": 48},
+                "pill_border_width": {"type": "integer", "minimum": 0, "maximum": 8},
+                "pill_radius": {"type": "integer", "minimum": 0, "maximum": 64},
+                "pill_pad_x": {"type": "integer", "minimum": 0, "maximum": 80},
+                "pill_pad_y": {"type": "integer", "minimum": 0, "maximum": 48},
+                "pill_blur": {"type": "integer", "minimum": 0, "maximum": 40},
+                "pill_shadow": {"type": "string", "maxLength": 80},
+                "active_scale": {"type": "number", "minimum": 1.0, "maximum": 1.4},
+                "active_bg": {"type": "string", "maxLength": 48},
+                "pause_bridge_ms": {"type": "integer", "minimum": 0, "maximum": 1000},
+                "word_bridge_ms": {"type": "integer", "minimum": 0, "maximum": 500},
+            },
+            "additionalProperties": False,
+        },
+        "audio_mix": {
+            "type": "object",
+            "properties": {
+                "normalize": {"type": "boolean"},
+                "target_lufs": {"type": "number", "minimum": -24, "maximum": -10},
+                "true_peak_db": {"type": "number", "minimum": -6, "maximum": -0.5},
+                "lra": {"type": "number", "minimum": 1, "maximum": 20},
+                "duck_bgm_db": {"type": "number", "minimum": -24, "maximum": 0},
+            },
+            "additionalProperties": False,
+        },
         "ass_style": {
             "type": "object",
             "properties": {
@@ -124,7 +170,7 @@ COMPOSITION_SCHEMA = {
                     "track_id": {"type": "string", "pattern": "^[a-z][a-z0-9_-]{0,47}$"},
                     "blob_ref": {"type": "string", "pattern": "^[A-Za-z0-9_-]{16}$"},
                     "kind": {"type": "string", "enum": ["voice", "music", "sfx", "ambience"]},
-                    "offset_ms": {"type": "integer", "minimum": 0, "maximum": 59999},
+                    "offset_ms": {"type": "integer", "minimum": 0, "maximum": MAX_VIDEO_DURATION_MS - 1},
                     "trim_start_ms": {"type": "integer", "minimum": 0, "maximum": MAX_AUDIO_DURATION_MS},
                     "trim_end_ms": {"type": "integer", "minimum": 1, "maximum": MAX_AUDIO_DURATION_MS},
                     "gain_db": {"type": "number", "minimum": -60, "maximum": 6},
@@ -140,6 +186,38 @@ COMPOSITION_SCHEMA = {
     "required": sorted(_COMPOSITION_FIELDS),
     "additionalProperties": False,
 }
+
+
+def validate_audio_mix(value: object) -> dict:
+    if not isinstance(value, dict):
+        raise DomainError("INVALID_AUDIO_MIX", "audio_mix must be an object")
+    allowed = {"normalize", "target_lufs", "true_peak_db", "lra", "duck_bgm_db"}
+    unknown = set(value) - allowed
+    if unknown:
+        raise DomainError("INVALID_AUDIO_MIX", f"unsupported audio_mix field: {sorted(unknown)[0]}")
+    normalize = value.get("normalize", True)
+    if type(normalize) is not bool:
+        raise DomainError("INVALID_AUDIO_MIX", "audio_mix.normalize must be boolean")
+
+    def _num(key: str, default: float, lo: float, hi: float) -> float:
+        raw = value.get(key, default)
+        if type(raw) is int:
+            num = float(raw)
+        elif type(raw) is float and math.isfinite(raw):
+            num = raw
+        else:
+            raise DomainError("INVALID_AUDIO_MIX", f"audio_mix.{key} must be a finite number")
+        if not lo <= num <= hi:
+            raise DomainError("INVALID_AUDIO_MIX", f"audio_mix.{key} must be between {lo} and {hi}")
+        return num
+
+    return {
+        "normalize": normalize,
+        "target_lufs": _num("target_lufs", -14.0, -24.0, -10.0),
+        "true_peak_db": _num("true_peak_db", -1.5, -6.0, -0.5),
+        "lra": _num("lra", 11.0, 1.0, 20.0),
+        "duck_bgm_db": _num("duck_bgm_db", 0.0, -24.0, 0.0),
+    }
 
 
 def validate_audio_track_references(value: object, *, video_duration_ms: int) -> list[dict]:
@@ -192,7 +270,7 @@ def validate_speech_anchor_specs(value: object) -> list[dict]:
     if not isinstance(value, list):
         raise DomainError("INVALID_SPEECH_ANCHOR", "speech_anchors must be a list")
     if len(value) > MAX_SPEECH_ANCHORS:
-        raise DomainError("SPEECH_ANCHOR_LIMIT_EXCEEDED", "at most 32 speech anchors are allowed")
+        raise DomainError("SPEECH_ANCHOR_LIMIT_EXCEEDED", f"at most {MAX_SPEECH_ANCHORS} speech anchors are allowed")
     fields = {"id", "word_id", "action_id", "offset_ms"}
     seen: set[str] = set()
     result = []
@@ -216,7 +294,7 @@ def validate_composition(value: object) -> dict:
     if (not isinstance(value, dict) or not _COMPOSITION_FIELDS <= value.keys()
             or value.keys() - (_COMPOSITION_FIELDS | {
                 "assets", "audio_tracks", "subtitle_mode", "subtitle_effect", "ass_style",
-                "draws_speech_text", "speech_anchors",
+                "style_id", "karaoke_style", "audio_mix", "draws_speech_text", "speech_anchors",
             })):
         raise DomainError("INVALID_COMPOSITION", "expected only HTML and pinned composition metadata")
 
@@ -244,7 +322,7 @@ def validate_composition(value: object) -> dict:
     if type(frames) is not int or frames <= 0:
         raise DomainError("INVALID_DURATION", "duration_frames must be a positive integer")
     if frames > MAX_DURATION_FRAMES:
-        raise DomainError("DURATION_LIMIT_EXCEEDED", "M1 compositions are limited to 60 seconds")
+        raise DomainError("DURATION_LIMIT_EXCEEDED", "compositions are limited to 120 seconds")
 
     audio_enabled = value["audio_enabled"]
     if type(audio_enabled) is not bool:
@@ -268,6 +346,32 @@ def validate_composition(value: object) -> dict:
             raise DomainError("INVALID_COMPOSITION", "web subtitle_mode requires subtitle_effect=karaoke")
     elif subtitle_effect is not None:
         raise DomainError("INVALID_COMPOSITION", "subtitle_effect is only valid with web subtitle_mode")
+
+    style_id = None
+    if "style_id" in value:
+        from .kit import load_style_ids
+
+        raw_style = value["style_id"]
+        if not isinstance(raw_style, str) or raw_style not in load_style_ids():
+            raise DomainError("INVALID_STYLE", "unknown style_id")
+        style_id = raw_style
+
+    karaoke_style = None
+    if "karaoke_style" in value:
+        if subtitle_mode != "web":
+            raise DomainError("INVALID_COMPOSITION", "karaoke_style is only valid with web subtitles")
+        from .subtitles import karaoke_style_for_preset, validate_karaoke_style
+
+        try:
+            karaoke_style = validate_karaoke_style(
+                value["karaoke_style"],
+                base_style=karaoke_style_for_preset(style_id),
+                width=1080,
+                height=1920,
+            )
+        except ValueError as exc:
+            raise DomainError("INVALID_KARAOKE_STYLE", str(exc)) from exc
+
     ass_style = None
     if "ass_style" in value:
         if subtitle_mode != "ass":
@@ -290,6 +394,13 @@ def validate_composition(value: object) -> dict:
         audio_refs = validate_audio_track_references(
             raw_audio_tracks, video_duration_ms=video_duration_ms,
         )
+
+    audio_mix = None
+    if "audio_mix" in value:
+        if not audio_enabled:
+            raise DomainError("INVALID_COMPOSITION", "audio_mix requires audio_enabled=true")
+        audio_mix = validate_audio_mix(value["audio_mix"])
+
     draws_speech_text = value.get("draws_speech_text", False)
     if type(draws_speech_text) is not bool:
         raise DomainError("INVALID_COMPOSITION", "draws_speech_text must be boolean")
@@ -322,8 +433,14 @@ def validate_composition(value: object) -> dict:
     )}
     result["subtitle_mode"] = subtitle_mode
     result["subtitle_effect"] = subtitle_effect
+    if style_id is not None:
+        result["style_id"] = style_id
+    if karaoke_style is not None:
+        result["karaoke_style"] = karaoke_style
     if ass_style is not None:
         result["ass_style"] = ass_style
+    if audio_mix is not None:
+        result["audio_mix"] = audio_mix
     result["draws_speech_text"] = draws_speech_text
     result["speech_anchors"] = speech_anchors
     if asset_refs:
@@ -441,7 +558,7 @@ def validate_audio_manifest(value: object, *, video_duration_ms: int) -> list[di
 
 
 def read_pinned_audio(composition_root: Path, record: dict) -> bytes:
-    validated = validate_audio_manifest([record], video_duration_ms=60_000)[0]
+    validated = validate_audio_manifest([record], video_duration_ms=MAX_VIDEO_DURATION_MS)[0]
     root_fd = audio_fd = None
     try:
         directory_flags = os.O_RDONLY | getattr(os, "O_DIRECTORY", 0) | getattr(os, "O_NOFOLLOW", 0)

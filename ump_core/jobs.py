@@ -816,6 +816,11 @@ class JobStore:
                 raise DomainError("UNSUPPORTED_CHECKPOINT", "M1 composition supports the preview checkpoint")
 
             metadata = {key: item for key, item in composition.items() if key not in {"html", "assets", "audio_tracks"}}
+            if "style_id" not in metadata and "karaoke_style" not in metadata and isinstance(payload.get("style_id"), str):
+                from .kit import load_style_ids
+
+                if payload["style_id"] in load_style_ids():
+                    metadata["style_id"] = payload["style_id"]
             needs_timing = composition["subtitle_mode"] in {"ass", "web"} or bool(composition["speech_anchors"])
             naskah_hash = None
             naskah = payload.get("naskah")

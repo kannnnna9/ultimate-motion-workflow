@@ -4,6 +4,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import patch
 
 from ump_core import worker
@@ -102,6 +103,48 @@ class WorkerAudioContractTests(unittest.TestCase):
         self.assertIn("adelay=200:all=1", joined)
         self.assertIn("-t 1.000000000", joined)
         self.assertIn("48000", joined)
+
+    def test_mux_filtergraph_applies_audio_mix_sidechain_ducking_and_loudnorm(self):
+        project = {
+            "duration_frames": 90,
+            "fps": 30,
+            "width": 1080,
+            "height": 1920,
+            "audio_mix": {"normalize": True, "target_lufs": -14.0, "true_peak_db": -1.5, "lra": 11.0, "duck_bgm_db": -10.0},
+        }
+        base = {
+            "sample_rate": 32000, "trim_start_ms": 0, "trim_end_ms": 3000,
+            "offset_ms": 0, "gain_db": 0.0, "fade_in_ms": 0, "fade_out_ms": 0,
+        }
+        tracks = [
+            {**base, "track_id": "voice", "kind": "voice"},
+            {**base, "track_id": "bgm", "kind": "music", "gain_db": -14.0},
+        ]
+        argv = worker._build_custom_mux_argv(
+            Path("video.mp4"), [Path("voice.wav"), Path("bgm.wav")], tracks,
+            Path("mix.mp4"), project,
+        )
+        joined = " ".join(argv)
+        self.assertIn("asplit=2[avoice_main][avoice_sc0]", joined)
+        self.assertIn("sidechaincompress=", joined)
+        self.assertIn("loudnorm=I=-14.00:TP=-1.50:LRA=11.00", joined)
+        self.assertIn("alimiter=limit=0.95:level=0", joined)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            v = Path(tmp) / "v.mp4"
+            a1 = Path(tmp) / "a1.wav"
+            a2 = Path(tmp) / "a2.wav"
+            for p in (v, a1, a2):
+                p.write_bytes(b"stub")
+            with patch("ump_core.worker.subprocess.run") as fake_run:
+                fake_run.return_value = SimpleNamespace(returncode=0, stdout="ffmpeg version 6.1\n")
+                key1 = worker._custom_mux_key(v, [a1, a2], tracks, None, project)
+                key2 = worker._custom_mux_key(
+                    v, [a1, a2], tracks, None,
+                    {**project, "audio_mix": {**project["audio_mix"], "duck_bgm_db": -14.0}},
+                )
+        self.assertIsNotNone(key1)
+        self.assertNotEqual(key1, key2)
 
 
 class WorkerTests(unittest.TestCase):

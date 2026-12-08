@@ -20,7 +20,7 @@ import zipfile
 from contextlib import contextmanager
 from pathlib import Path
 
-from . import render_cache, resources, sandbox
+from . import kit, render_cache, resources, sandbox
 from .jobs import DomainError, JobStore, read_bounded_regular_file
 
 # Code and data live apart on purpose.
@@ -609,12 +609,82 @@ def _build_custom_mux_argv(video_path, audio_paths, audio_tracks, output_path, p
         audio_filter_parts.append(f'[{index}:a:0]'+','.join(chain)+f'[a{index}]')
         audio_labels.append(f'[a{index}]')
 
-    if len(audio_tracks) == 1:
-        mix = f'{audio_labels[0]}apad=whole_dur={duration},atrim=duration={duration},asetpts=PTS-STARTPTS[aout]'
+    raw_audio_mix = project.get('audio_mix')
+    if raw_audio_mix is None:
+        if len(audio_tracks) == 1:
+            mix = f'{audio_labels[0]}apad=whole_dur={duration},atrim=duration={duration},asetpts=PTS-STARTPTS[aout]'
+        else:
+            inputs = ''.join(audio_labels)
+            mix = f'{inputs}amix=inputs={len(audio_tracks)}:duration=longest:normalize=0,apad=whole_dur={duration},atrim=duration={duration},asetpts=PTS-STARTPTS[aout]'
+        graph_parts = filters + audio_filter_parts + [mix]
     else:
-        inputs = ''.join(audio_labels)
-        mix = f'{inputs}amix=inputs={len(audio_tracks)}:duration=longest:normalize=0,apad=whole_dur={duration},atrim=duration={duration},asetpts=PTS-STARTPTS[aout]'
-    graph_parts = filters + audio_filter_parts + [mix]
+        from .composition import validate_audio_mix
+
+        mix_cfg = validate_audio_mix(raw_audio_mix)
+        extra_filters = []
+        voice_indices = [idx for idx, tr in enumerate(audio_tracks) if tr.get('kind') == 'voice']
+        music_indices = [idx for idx, tr in enumerate(audio_tracks) if tr.get('kind') == 'music']
+        duck_db = mix_cfg['duck_bgm_db']
+        final_labels = list(audio_labels)
+        if duck_db < 0 and voice_indices and music_indices:
+            voice_labels = [audio_labels[idx] for idx in voice_indices]
+            if len(voice_labels) == 1:
+                voice_bus = voice_labels[0]
+            else:
+                voice_bus = '[avoice_bus]'
+                extra_filters.append(
+                    ''.join(voice_labels) + f'amix=inputs={len(voice_labels)}:duration=longest:normalize=0[avoice_bus]'
+                )
+            sc_outputs = ['[avoice_main]'] + [f'[avoice_sc{k}]' for k in range(len(music_indices))]
+            extra_filters.append(
+                f'{voice_bus}apad=whole_dur={duration},atrim=duration={duration},asetpts=PTS-STARTPTS,'
+                f'asplit={len(sc_outputs)}' + ''.join(sc_outputs)
+            )
+            ratio = min(20.0, max(2.0, abs(duck_db)))
+            duck_mix = min(1.0, max(0.25, abs(duck_db) / 18.0))
+            ducked_by_idx = {}
+            for k, m_idx in enumerate(music_indices):
+                m_pad = f'[amusic_pad{m_idx}]'
+                m_out = f'[aduck{m_idx}]'
+                extra_filters.append(
+                    f'{audio_labels[m_idx]}apad=whole_dur={duration},atrim=duration={duration},asetpts=PTS-STARTPTS{m_pad}'
+                )
+                extra_filters.append(
+                    f'{m_pad}[avoice_sc{k}]sidechaincompress=threshold=0.02:ratio={ratio:.2f}:'
+                    f'attack=15:release=280:knee=2.8:detection=rms:level_sc=2:mix={duck_mix:.3f}{m_out}'
+                )
+                ducked_by_idx[m_idx] = m_out
+            rebuilt_labels = []
+            voice_main_used = False
+            voice_set = set(voice_indices)
+            for idx, lbl in enumerate(audio_labels):
+                if idx in voice_set:
+                    if not voice_main_used:
+                        rebuilt_labels.append('[avoice_main]')
+                        voice_main_used = True
+                elif idx in ducked_by_idx:
+                    rebuilt_labels.append(ducked_by_idx[idx])
+                else:
+                    rebuilt_labels.append(lbl)
+            final_labels = rebuilt_labels
+
+        if len(final_labels) == 1:
+            base_mix = f'{final_labels[0]}apad=whole_dur={duration},atrim=duration={duration},asetpts=PTS-STARTPTS'
+        else:
+            inputs = ''.join(final_labels)
+            base_mix = f'{inputs}amix=inputs={len(final_labels)}:duration=longest:normalize=0,apad=whole_dur={duration},atrim=duration={duration},asetpts=PTS-STARTPTS'
+        if mix_cfg['normalize']:
+            mix = (
+                f'{base_mix},'
+                f'loudnorm=I={mix_cfg["target_lufs"]:.2f}:TP={mix_cfg["true_peak_db"]:.2f}:LRA={mix_cfg["lra"]:.2f},'
+                f'alimiter=limit=0.95:level=0,'
+                f'aresample=48000,'
+                f'aformat=sample_fmts=fltp:sample_rates=48000:channel_layouts=stereo,'
+                f'apad=whole_dur={duration},atrim=duration={duration},asetpts=PTS-STARTPTS[aout]'
+            )
+        else:
+            mix = f'{base_mix}[aout]'
+        graph_parts = filters + audio_filter_parts + extra_filters + [mix]
     argv.extend(['-filter_complex', ';'.join(graph_parts)])
     if subtitle_filename is not None:
         argv.extend(['-map', '[vout]', '-c:v', 'libx264', '-preset', 'fast', '-crf', '18', '-pix_fmt', 'yuv420p', '-r', str(fps), '-threads', '2'])
@@ -697,13 +767,14 @@ def _write_custom_subtitle(workspace, timeline, voice_track, style=None):
     return path, subtitle_bytes
 
 
-def _write_custom_karaoke(workspace, timeline, voice_track):
+def _write_custom_karaoke(workspace, timeline, voice_track, *, style_id=None, karaoke_style=None):
     from .subtitles import render_karaoke_subtitles
 
     try:
         subtitle_bytes = render_karaoke_subtitles(
             timeline, audio_sha256=voice_track['sha256'],
             track_duration_ms=voice_track['duration_ms'], width=1080, height=1920,
+            style_id=style_id, karaoke_style=karaoke_style,
         )
     except ValueError as exc:
         raise DomainError('INVALID_SUBTITLE', str(exc)) from exc
@@ -854,7 +925,7 @@ def _valid_web_karaoke(data, canonical, voice_track):
 
 
 def _cached_custom_sidecar(cache_root, report, directory, workspace, timeline, voice_track,
-                           *, mode, style=None):
+                           *, mode, style=None, style_id=None, karaoke_style=None):
     from .subtitles import render_karaoke_subtitles
 
     inputs = {
@@ -865,6 +936,7 @@ def _cached_custom_sidecar(cache_root, report, directory, workspace, timeline, v
         'track_duration_ms': voice_track['duration_ms'],
         'dimensions': [1080, 1920],
         'renderer_sha256': _file_sha256(CODE_ROOT / 'ump_core' / 'subtitles.py'),
+        **({'style_id': style_id, 'karaoke_style': karaoke_style} if mode == 'web' else {}),
     }
     key = render_cache.stage_key('sidecar', inputs)
     filename = 'subtitles.ass' if mode == 'ass' else 'subtitles.json'
@@ -875,6 +947,7 @@ def _cached_custom_sidecar(cache_root, report, directory, workspace, timeline, v
             canonical_web = render_karaoke_subtitles(
                 timeline, audio_sha256=voice_track['sha256'],
                 track_duration_ms=voice_track['duration_ms'], width=1080, height=1920,
+                style_id=style_id, karaoke_style=karaoke_style,
             )
         except ValueError as exc:
             raise DomainError('INVALID_SUBTITLE', str(exc)) from exc
@@ -888,7 +961,13 @@ def _cached_custom_sidecar(cache_root, report, directory, workspace, timeline, v
     if mode == 'ass':
         path, data = _write_custom_subtitle(workspace, timeline, voice_track, style)
     else:
-        path, data = _write_custom_karaoke(workspace, timeline, voice_track)
+        if style_id is None and karaoke_style is None:
+            path, data = _write_custom_karaoke(workspace, timeline, voice_track)
+        else:
+            path, data = _write_custom_karaoke(
+                workspace, timeline, voice_track,
+                style_id=style_id, karaoke_style=karaoke_style,
+            )
         if not _valid_web_karaoke(data, canonical_web, voice_track):
             raise DomainError('INVALID_SUBTITLE', 'invalid karaoke subtitle json for pinned timeline/style')
     published, publish_reason = _cache_publish_file(cache_root, 'sidecar', key, filename, data)
@@ -898,7 +977,7 @@ def _cached_custom_sidecar(cache_root, report, directory, workspace, timeline, v
     return path, data
 
 
-def _custom_capture_key(html_bytes, project_bytes, asset_blobs, timing_bytes, karaoke_bytes, metadata, *, deadline=None):
+def _custom_capture_key(html_bytes, project_bytes, asset_blobs, timing_bytes, karaoke_bytes, metadata, *, deadline=None, kit_blobs=None):
     runtime = _capture_runtime(CODE_ROOT / 'scripts' / 'record_custom.mjs', legacy=False, deadline=deadline)
     if runtime is None:
         return None
@@ -908,6 +987,7 @@ def _custom_capture_key(html_bytes, project_bytes, asset_blobs, timing_bytes, ka
         'source_sha256': hashlib.sha256(html_bytes).hexdigest(),
         'project_sha256': hashlib.sha256(project_bytes).hexdigest(),
         'assets': assets,
+        **({'kit_assets': {rel: hashlib.sha256(data).hexdigest() for rel, data in sorted(kit_blobs)}} if kit_blobs else {}),
         'timeline_sha256': hashlib.sha256(timeline_bytes).hexdigest() if timeline_bytes else None,
         **runtime,
         'width': metadata['width'], 'height': metadata['height'], 'fps': metadata['fps'],
@@ -949,6 +1029,7 @@ def _custom_mux_key(video_path, audio_paths, audio_manifest, subtitle_bytes, met
                       'frames': metadata['duration_frames'], 'threads': 2},
             'audio': {'codec': 'aac', 'bitrate': '192k', 'sample_rate': 48000, 'channels': 2},
             'tracks': audio_manifest,
+            **({'audio_mix': metadata['audio_mix']} if metadata.get('audio_mix') is not None else {}),
             'subtitle_burn_in': subtitle_bytes is not None,
         },
     })
@@ -1073,6 +1154,7 @@ def _render_custom(store, run, directory, deadline, budget_check=None):
     html_bytes = validated['html'].encode('utf-8')
     asset_blobs = [(record, read_pinned_asset(html_source.parent, record)) for record in asset_manifest]
     audio_blobs = [(record, read_pinned_audio(html_source.parent, record)) for record in audio_manifest]
+    kit_blobs = kit.read_kit_blobs(CODE_ROOT) if kit.html_uses_kit(html_bytes) else []
     needs_timing = _needs_speech_timing(validated)
     voice_tracks = [record for record in audio_manifest if record['kind'] == 'voice']
     approved_text = None
@@ -1126,6 +1208,10 @@ def _render_custom(store, run, directory, deadline, budget_check=None):
         staged_html.write_bytes(html_bytes)
         staged_project = workspace / 'project.json'
         staged_project.write_bytes(project_bytes)
+        for rel_path, data in kit_blobs:
+            destination = staged_html.parent / rel_path
+            destination.parent.mkdir(mode=0o700, exist_ok=True)
+            _write_private_bytes(destination, data)
         for record, data in asset_blobs:
             destination = staged_html.parent / record['path']
             destination.parent.mkdir(mode=0o700, exist_ok=True)
@@ -1235,7 +1321,10 @@ def _render_custom(store, run, directory, deadline, budget_check=None):
                 )
             elif validated['subtitle_mode'] == 'web':
                 karaoke_path, karaoke_bytes = _cached_custom_sidecar(
-                    cache_root, cache_report, directory, workspace, timeline, voice_record, mode='web',
+                    cache_root, cache_report, directory, workspace, timeline, voice_record,
+                    mode='web',
+                    style_id=validated.get('style_id'),
+                    karaoke_style=validated.get('karaoke_style'),
                 )
 
         capture_key = None
@@ -1244,14 +1333,15 @@ def _render_custom(store, run, directory, deadline, budget_check=None):
                 timing_bytes = timing_path.read_bytes() if timing_path is not None else None
                 capture_key = _custom_capture_key(
                     html_bytes, project_bytes, asset_blobs, timing_bytes,
-                    karaoke_bytes, metadata, deadline=deadline,
+                    karaoke_bytes, metadata, deadline=deadline, kit_blobs=kit_blobs,
                 )
             except (OSError, ValueError, TypeError):
                 capture_key = None
         else:
             try:
                 capture_key = _custom_capture_key(
-                    html_bytes, project_bytes, asset_blobs, None, None, metadata, deadline=deadline,
+                    html_bytes, project_bytes, asset_blobs, None, None, metadata,
+                    deadline=deadline, kit_blobs=kit_blobs,
                 )
             except (OSError, ValueError, TypeError):
                 capture_key = None
@@ -1406,6 +1496,8 @@ def _render_custom(store, run, directory, deadline, budget_check=None):
         bundle_files = {'index.html': html_bytes, 'project.json': project_bytes}
         bundle_files.update({record['path']: data for record, data in asset_blobs})
         bundle_files.update({record['path']: data for record, data in audio_blobs})
+        if kit_blobs:
+            bundle_files.update(dict(kit_blobs))
         if naskah_bytes is not None:
             bundle_files['naskah.json'] = naskah_bytes
         if speech_timeline_bytes is not None:

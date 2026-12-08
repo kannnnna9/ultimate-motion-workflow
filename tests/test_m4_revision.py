@@ -710,6 +710,38 @@ class CompatibilityAndSubtitleStyleTests(unittest.TestCase):
 
         self.assertEqual(received["style"], MOBILE_ASS_STYLE)
 
+    def test_karaoke_style_and_audio_mix_and_web_style_id_impact(self):
+        revision = _revision_module()
+        self.assertIsNotNone(revision)
+        before = {
+            "subtitle_mode": "web",
+            "subtitle_effect": "karaoke",
+            "style_id": "flat-vector",
+            "karaoke_style": {"active_color": "#FFC62B"},
+            "audio_tracks": [
+                {"track_id": "voice", "kind": "voice", "sha256": VOICE_SHA_A},
+                {"track_id": "bgm", "kind": "music", "sha256": VOICE_SHA_B},
+            ],
+            "audio_mix": {"normalize": True, "duck_bgm_db": -10.0},
+        }
+        after_karaoke = copy.deepcopy(before)
+        after_karaoke["karaoke_style"]["active_color"] = "#00E5FF"
+        d_karaoke = revision.impact(before, after_karaoke)
+        self.assertTrue({"caption", "sidecar", "composition", "visual_qa", "mux", "subtitle_qa", "review"} <= set(d_karaoke["invalidate"]))
+        self.assertTrue({"voice_bytes", "alignment", "anchor"} <= set(d_karaoke["preserve"]))
+
+        after_mix = copy.deepcopy(before)
+        after_mix["audio_mix"]["duck_bgm_db"] = -14.0
+        d_mix = revision.impact(before, after_mix)
+        self.assertEqual(set(d_mix["invalidate"]), {"audio_qa", "mux", "review"})
+        self.assertTrue({"voice_bytes", "alignment", "anchor", "composition", "caption", "sidecar"} <= set(d_mix["preserve"]))
+
+        after_style = copy.deepcopy(before)
+        after_style["style_id"] = "cyber-hud"
+        d_style = revision.impact(before, after_style)
+        self.assertTrue({"composition", "visual_qa", "caption", "sidecar", "subtitle_qa", "mux", "review"} <= set(d_style["invalidate"]))
+        self.assertTrue({"voice_bytes", "alignment", "anchor"} <= set(d_style["preserve"]))
+
 
 def suite():
     return unittest.defaultTestLoader.loadTestsFromModule(sys.modules[__name__])

@@ -765,6 +765,8 @@ def _job(store, action, payload):
         'write_composition': (('job_id', 'rev', 'value'), ()),
         'import_audio': (('job_id', 'rev', 'track_id', 'kind'), ()),
         'synthesize_voice': (('job_id', 'rev', 'track_id', 'text'), ()),
+        'synthesize_bgm': (('job_id', 'rev', 'track_id', 'duration_ms'), ('mood', 'style_id', 'seed')),
+        'synthesize_sfx': (('job_id', 'rev', 'track_id', 'duration_ms', 'sfx_cues'), ('seed',)),
         'revise': (('job_id', 'rev'), ('patch', 'import_voice')),
         'annotate': (('job_id', 'rev', 't_ms', 'text'), ('cue_id',)),
         'approve': (('job_id', 'rev', 'stage', 'artifact_id'), ()),
@@ -929,6 +931,104 @@ def _job(store, action, payload):
         except Exception:
             blob_path.unlink(missing_ok=True)
             raise
+    if action == 'synthesize_bgm':
+        track_id = payload['track_id']
+        duration_ms = payload['duration_ms']
+        style_id = payload.get('style_id')
+        mood = payload.get('mood')
+        seed = payload.get('seed', 1)
+        if not isinstance(track_id, str) or not re.fullmatch(r'[a-z][a-z0-9_-]{0,47}', track_id):
+            raise DomainError('INVALID_AUDIO_TRACK', 'track_id is invalid')
+        if current['stage'] not in {'intake', 'naskah_approved', 'composition_draft', 'preview', 'final_ready'}:
+            raise DomainError('STAGE_ORDER', 'bgm synthesis is only available on the custom composition route')
+        from . import kit, soundscape
+        from .composition import MAX_AUDIO_TRACKS, validate_audio_library
+
+        if style_id is not None and (not isinstance(style_id, str) or style_id not in kit.load_style_ids()):
+            raise DomainError('INVALID_STYLE', f'unknown style_id: {style_id}')
+        resolved_mood = soundscape.default_bgm_mood(style_id) if mood is None else mood
+        job_payload = store.get_revision_payload(job, rev)
+        library = validate_audio_library(job_payload.get('audio_library', []))
+        if len(library) >= MAX_AUDIO_TRACKS:
+            raise DomainError('AUDIO_TRACK_LIMIT_EXCEEDED', 'job audio library is full')
+        if any(record['track_id'] == track_id for record in library):
+            raise DomainError('AUDIO_TRACK_EXISTS', track_id)
+        blob_ref = secrets.token_urlsafe(12)
+        audio_root = owned(store.root, Path('jobs') / job / 'audio_blobs')
+        audio_root.mkdir(mode=0o700, exist_ok=True)
+        blob_path = audio_root / f'{blob_ref}.wav'
+        try:
+            soundscape.synthesize_bgm(blob_path, duration_ms=duration_ms, mood=resolved_mood, seed=seed)
+        except ValueError as exc:
+            blob_path.unlink(missing_ok=True)
+            raise DomainError('INVALID_AUDIO_TRACK', str(exc)) from exc
+        try:
+            os.chmod(blob_path, 0o600)
+            data = blob_path.read_bytes()
+            probe = _probe_audio_file(blob_path)
+            record = {
+                'track_id': track_id, 'blob_ref': blob_ref, 'kind': 'music',
+                'sha256': hashlib.sha256(data).hexdigest(), 'size_bytes': len(data),
+                'extension': '.wav', 'source_format': probe['source_format'],
+                'media_type': probe['media_type'], 'codec': probe['codec'],
+                'duration_ms': probe['duration_ms'], 'sample_rate': probe['sample_rate'],
+                'channels': probe['channels'],
+                'provenance': f'synthesized locally via ump_core.soundscape ({resolved_mood}, seed={seed}, offline procedural audio)',
+                'rights_status': 'unverified',
+            }
+            updated_library = validate_audio_library([*library, record])
+            revised = store.revise(job, rev, {'audio_library': updated_library})
+            return {**revised, 'audio_library': updated_library}
+        except Exception:
+            blob_path.unlink(missing_ok=True)
+            raise
+    if action == 'synthesize_sfx':
+        track_id = payload['track_id']
+        duration_ms = payload['duration_ms']
+        sfx_cues = payload['sfx_cues']
+        seed = payload.get('seed', 1)
+        if not isinstance(track_id, str) or not re.fullmatch(r'[a-z][a-z0-9_-]{0,47}', track_id):
+            raise DomainError('INVALID_AUDIO_TRACK', 'track_id is invalid')
+        if current['stage'] not in {'intake', 'naskah_approved', 'composition_draft', 'preview', 'final_ready'}:
+            raise DomainError('STAGE_ORDER', 'sfx synthesis is only available on the custom composition route')
+        from . import soundscape
+        from .composition import MAX_AUDIO_TRACKS, validate_audio_library
+
+        job_payload = store.get_revision_payload(job, rev)
+        library = validate_audio_library(job_payload.get('audio_library', []))
+        if len(library) >= MAX_AUDIO_TRACKS:
+            raise DomainError('AUDIO_TRACK_LIMIT_EXCEEDED', 'job audio library is full')
+        if any(record['track_id'] == track_id for record in library):
+            raise DomainError('AUDIO_TRACK_EXISTS', track_id)
+        blob_ref = secrets.token_urlsafe(12)
+        audio_root = owned(store.root, Path('jobs') / job / 'audio_blobs')
+        audio_root.mkdir(mode=0o700, exist_ok=True)
+        blob_path = audio_root / f'{blob_ref}.wav'
+        try:
+            soundscape.synthesize_sfx_timeline(blob_path, duration_ms=duration_ms, cues=sfx_cues, seed=seed)
+        except ValueError as exc:
+            blob_path.unlink(missing_ok=True)
+            raise DomainError('INVALID_AUDIO_TRACK', str(exc)) from exc
+        try:
+            os.chmod(blob_path, 0o600)
+            data = blob_path.read_bytes()
+            probe = _probe_audio_file(blob_path)
+            record = {
+                'track_id': track_id, 'blob_ref': blob_ref, 'kind': 'sfx',
+                'sha256': hashlib.sha256(data).hexdigest(), 'size_bytes': len(data),
+                'extension': '.wav', 'source_format': probe['source_format'],
+                'media_type': probe['media_type'], 'codec': probe['codec'],
+                'duration_ms': probe['duration_ms'], 'sample_rate': probe['sample_rate'],
+                'channels': probe['channels'],
+                'provenance': f'synthesized locally via ump_core.soundscape (sfx timeline, {len(sfx_cues)} cues, seed={seed}, offline procedural audio)',
+                'rights_status': 'unverified',
+            }
+            updated_library = validate_audio_library([*library, record])
+            revised = store.revise(job, rev, {'audio_library': updated_library})
+            return {**revised, 'audio_library': updated_library}
+        except Exception:
+            blob_path.unlink(missing_ok=True)
+            raise
     if action == 'write_composition':
         return store.write_composition(job, rev, payload['value'])
     if action == 'attach_storyboard':
@@ -1063,6 +1163,22 @@ _job_payload_schema = {
         'origin': {'type': 'string', 'const': 'imported'},
         'style_id': {'type': 'string'},
         'storyboard': {'type': 'string'},
+        'duration_ms': {'type': 'integer', 'minimum': 1000, 'maximum': 120000},
+        'mood': {'type': 'string', 'enum': ['calm-explainer', 'editorial-warm', 'tech-pulse', 'upbeat-pop', 'cinematic-subtle']},
+        'seed': {'type': 'integer'},
+        'sfx_cues': {
+            'type': 'array', 'minItems': 1, 'maxItems': 64,
+            'items': {
+                'type': 'object',
+                'properties': {
+                    'at_ms': {'type': 'integer', 'minimum': 0, 'maximum': 119999},
+                    'kind': {'type': 'string', 'enum': ['whoosh', 'pop', 'chime', 'tick', 'thud']},
+                    'gain_db': {'type': 'number', 'minimum': -24, 'maximum': 6},
+                },
+                'required': ['at_ms', 'kind'],
+                'additionalProperties': False,
+            },
+        },
     },
     'additionalProperties': False,
 }
@@ -1094,9 +1210,9 @@ SCHEMAS = {
         },
     },
     'ump_job': _schema('Create, read, revise, annotate or record Telegram approval or repair a job. A plain operator reply approves the shown artifact. Follow next_step immediately after approval. Load ump:motion-pipeline.', {
-        'action': {'type': 'string', 'enum': ['create', 'get', 'set_brief', 'research', 'write_naskah', 'import_naskah', 'select_style', 'revise', 'annotate', 'approve', 'write_composition', 'import_audio', 'synthesize_voice', 'lock', 'unlock', 'rollback', 'repair']},
+        'action': {'type': 'string', 'enum': ['create', 'get', 'set_brief', 'research', 'write_naskah', 'import_naskah', 'select_style', 'revise', 'annotate', 'approve', 'write_composition', 'import_audio', 'synthesize_voice', 'synthesize_bgm', 'synthesize_sfx', 'lock', 'unlock', 'rollback', 'repair']},
         'payload': {**_job_payload_schema,
-                    'description': 'create: brief [mode, requirements]; write_composition: job_id, rev, value with bounded HTML and pinned metadata; repair: job_id, rev, bound quality review, and optional patch or value; import_audio: job_id, rev, track_id, kind bound to the current Telegram audio caption. Never pass filesystem paths for a composition or audio track.'},
+                    'description': 'create: brief [mode, requirements]; write_composition: job_id, rev, value with bounded HTML and pinned metadata; repair: job_id, rev, bound quality review, and optional patch or value; import_audio: job_id, rev, track_id, kind bound to the current Telegram audio caption; synthesize_bgm: job_id, rev, track_id, duration_ms [mood, style_id, seed]; synthesize_sfx: job_id, rev, track_id, duration_ms, sfx_cues [seed]. Never pass filesystem paths for a composition or audio track.'},
     }),
     'ump_render': _schema('Start a nonblocking run for the specified job revision: a document snapshot (brief, research, naskah, style_decision) or a render (style_frame, preview, final).', {
         'job_id': _identifier_type, 'rev': {'type': 'integer', 'minimum': 1},

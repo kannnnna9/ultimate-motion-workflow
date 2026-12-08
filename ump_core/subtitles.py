@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import copy
 import json
 import math
 import re
@@ -23,7 +24,251 @@ MOBILE_ASS_STYLE = {
     "anchor": "bottom-center",
 }
 _STYLE_FIELDS = frozenset(MOBILE_ASS_STYLE)
+
+DEFAULT_KARAOKE_STYLE: dict[str, Any] = {
+    "theme": "default",
+    "font_name": "Montserrat",
+    "font_fallback": ["Inter", "Liberation Sans", "DejaVu Sans", "sans-serif"],
+    "font_size": 54,
+    "bold": True,
+    "outline": 2.0,
+    "shadow": 0.0,
+    "margin_l": 64,
+    "margin_r": 64,
+    "margin_v": 230,
+    "max_words_per_cue": 5,
+    "anchor": "bottom-center",
+    "inactive_color": "#FFFFFF",
+    "active_color": "#FE7945",
+    "outline_color": "#000000",
+    "pill_bg": "rgba(11, 15, 25, 0.78)",
+    "pill_border": "rgba(255, 255, 255, 0.16)",
+    "pill_border_width": 2,
+    "pill_radius": 24,
+    "pill_pad_x": 30,
+    "pill_pad_y": 16,
+    "pill_blur": 12,
+    "pill_shadow": "0 12px 32px rgba(0, 0, 0, 0.34)",
+    "active_scale": 1.1,
+    "active_bg": "transparent",
+    "pause_bridge_ms": 220,
+    "word_bridge_ms": 0,
+}
+
+KARAOKE_STYLE_THEMES: dict[str, dict[str, Any]] = {
+    "flat-vector": {
+        "pill_bg": "rgba(21, 20, 51, 0.92)",
+        "pill_border": "rgba(255, 255, 255, 0.20)",
+        "pill_border_width": 2,
+        "pill_radius": 24,
+        "pill_blur": 0,
+        "pill_shadow": "none",
+        "inactive_color": "#FFF6E9",
+        "active_color": "#FFC62B",
+    },
+    "dark-editorial": {
+        "pill_bg": "rgba(16, 26, 34, 0.84)",
+        "pill_border": "rgba(242, 239, 230, 0.20)",
+        "pill_radius": 20,
+        "pill_blur": 14,
+        "inactive_color": "#F2EFE6",
+        "active_color": "#FF7A45",
+    },
+    "minimal-explainer": {
+        "pill_bg": "rgba(24, 33, 43, 0.88)",
+        "pill_border": "rgba(255, 255, 255, 0.18)",
+        "pill_radius": 18,
+        "pill_blur": 10,
+        "inactive_color": "#F4F0E8",
+        "active_color": "#5CE1D6",
+    },
+    "kinetic-bold": {
+        "pill_bg": "rgba(11, 11, 11, 0.92)",
+        "pill_border": "#FFE500",
+        "pill_border_width": 3,
+        "pill_radius": 12,
+        "pill_blur": 0,
+        "pill_shadow": "4px 4px 0 #FFE500",
+        "inactive_color": "#FAF7F0",
+        "active_color": "#FFE500",
+    },
+    "halftone-dossier": {
+        "font_name": "Georgia",
+        "font_fallback": ["Liberation Serif", "DejaVu Serif", "serif"],
+        "pill_bg": "rgba(26, 26, 46, 0.94)",
+        "pill_border": "#F2C14E",
+        "pill_border_width": 2,
+        "pill_radius": 6,
+        "pill_blur": 0,
+        "pill_shadow": "5px 5px 0 #2E4DA7",
+        "inactive_color": "#F2E6D0",
+        "active_color": "#F2C14E",
+    },
+    "bauhaus": {
+        "pill_bg": "#111111",
+        "pill_border": "#F2B705",
+        "pill_border_width": 3,
+        "pill_radius": 0,
+        "pill_blur": 0,
+        "pill_shadow": "none",
+        "inactive_color": "#F1E9DA",
+        "active_color": "#F2B705",
+    },
+    "cyber-hud": {
+        "font_name": "JetBrains Mono",
+        "font_fallback": ["Liberation Mono", "DejaVu Sans Mono", "monospace"],
+        "pill_bg": "rgba(4, 20, 26, 0.88)",
+        "pill_border": "rgba(0, 229, 255, 0.68)",
+        "pill_border_width": 2,
+        "pill_radius": 6,
+        "pill_blur": 8,
+        "pill_shadow": "0 0 18px rgba(0, 229, 255, 0.28)",
+        "inactive_color": "#E0FBFF",
+        "active_color": "#FF6A00",
+    },
+    "aurora-glass": {
+        "pill_bg": "rgba(12, 16, 38, 0.68)",
+        "pill_border": "rgba(255, 255, 255, 0.28)",
+        "pill_border_width": 2,
+        "pill_radius": 28,
+        "pill_blur": 20,
+        "pill_shadow": "0 12px 32px rgba(7, 10, 24, 0.45)",
+        "inactive_color": "#EEF2FF",
+        "active_color": "#3FC8E4",
+    },
+    "synthwave": {
+        "pill_bg": "rgba(16, 6, 48, 0.86)",
+        "pill_border": "rgba(34, 211, 238, 0.70)",
+        "pill_border_width": 2,
+        "pill_radius": 16,
+        "pill_blur": 10,
+        "pill_shadow": "0 0 20px rgba(255, 45, 149, 0.35)",
+        "inactive_color": "#F3E9FF",
+        "active_color": "#FF2D95",
+    },
+    "isometric": {
+        "pill_bg": "rgba(42, 35, 64, 0.90)",
+        "pill_border": "rgba(255, 255, 255, 0.20)",
+        "pill_radius": 18,
+        "pill_blur": 10,
+        "pill_shadow": "6px 6px 0 rgba(158, 146, 196, 0.70)",
+        "inactive_color": "#FFFFFF",
+        "active_color": "#FF8A65",
+    },
+    "line-art": {
+        "font_name": "Georgia",
+        "font_fallback": ["Liberation Serif", "DejaVu Serif", "serif"],
+        "pill_bg": "rgba(11, 19, 32, 0.86)",
+        "pill_border": "rgba(233, 215, 165, 0.48)",
+        "pill_radius": 16,
+        "pill_blur": 10,
+        "pill_shadow": "none",
+        "inactive_color": "#F5EEDC",
+        "active_color": "#E9D7A5",
+    },
+    "liquid": {
+        "pill_bg": "rgba(36, 18, 51, 0.86)",
+        "pill_border": "rgba(255, 237, 213, 0.25)",
+        "pill_radius": 28,
+        "pill_blur": 14,
+        "inactive_color": "#FFEDD5",
+        "active_color": "#FF7A3D",
+    },
+    "morph": {
+        "pill_bg": "rgba(18, 18, 28, 0.86)",
+        "pill_border": "rgba(123, 92, 255, 0.55)",
+        "pill_radius": 24,
+        "pill_blur": 12,
+        "inactive_color": "#F3F2EE",
+        "active_color": "#22C9A6",
+    },
+    "paperclip": {
+        "pill_bg": "rgba(38, 49, 59, 0.90)",
+        "pill_border": "rgba(255, 255, 255, 0.24)",
+        "pill_radius": 18,
+        "pill_blur": 10,
+        "inactive_color": "#FFFFFF",
+        "active_color": "#FF5A36",
+    },
+    "pixel": {
+        "font_name": "JetBrains Mono",
+        "font_fallback": ["Liberation Mono", "DejaVu Sans Mono", "monospace"],
+        "pill_bg": "#1A142B",
+        "pill_border": "#F4F1E8",
+        "pill_border_width": 3,
+        "pill_radius": 0,
+        "pill_blur": 0,
+        "pill_shadow": "4px 4px 0 #FF3D7F",
+        "inactive_color": "#F4F1E8",
+        "active_color": "#FFC857",
+    },
+    "cel-boil": {
+        "font_name": "Georgia",
+        "font_fallback": ["Liberation Serif", "DejaVu Serif", "serif"],
+        "pill_bg": "rgba(26, 21, 18, 0.90)",
+        "pill_border": "#F4B942",
+        "pill_border_width": 3,
+        "pill_radius": 14,
+        "pill_blur": 0,
+        "pill_shadow": "4px 4px 0 #E8462F",
+        "inactive_color": "#F2E7D3",
+        "active_color": "#F4B942",
+    },
+    "collage": {
+        "font_name": "Georgia",
+        "font_fallback": ["Liberation Serif", "DejaVu Serif", "serif"],
+        "pill_bg": "rgba(20, 18, 16, 0.92)",
+        "pill_border": "#F4EEDF",
+        "pill_border_width": 2,
+        "pill_radius": 4,
+        "pill_blur": 0,
+        "pill_shadow": "5px 5px 0 #C1272D",
+        "inactive_color": "#F4EEDF",
+        "active_color": "#D99B26",
+    },
+    "csw-transit-editorial": {
+        "pill_bg": "rgba(18, 79, 140, 0.92)",
+        "pill_border": "#E7B93D",
+        "pill_border_width": 2,
+        "pill_radius": 18,
+        "pill_blur": 8,
+        "inactive_color": "#FFFFFF",
+        "active_color": "#E7B93D",
+    },
+    "webgl-3d-stage": {
+        "pill_bg": "rgba(7, 11, 20, 0.84)",
+        "pill_border": "rgba(255, 122, 47, 0.55)",
+        "pill_radius": 22,
+        "pill_blur": 14,
+        "inactive_color": "#F6F1E7",
+        "active_color": "#FF7A2F",
+    },
+    "botanical-paper": {
+        "font_name": "Georgia",
+        "font_fallback": ["Liberation Serif", "DejaVu Serif", "serif"],
+        "pill_bg": "rgba(29, 43, 36, 0.90)",
+        "pill_border": "rgba(217, 164, 65, 0.55)",
+        "pill_radius": 18,
+        "pill_blur": 6,
+        "inactive_color": "#F7F4EC",
+        "active_color": "#D9A441",
+    },
+}
+
+_KARAOKE_FIELDS = frozenset(DEFAULT_KARAOKE_STYLE)
 _FONT_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9 _-]{0,63}\Z")
+_THEME_NAME = re.compile(r"[a-z][a-z0-9_-]{0,47}\Z")
+_COLOR_VALUE = re.compile(
+    r"(?:transparent|#[0-9A-Fa-f]{6}|rgba\(\s*(?:25[0-5]|2[0-4]\d|1?\d?\d)\s*,\s*"
+    r"(?:25[0-5]|2[0-4]\d|1?\d?\d)\s*,\s*(?:25[0-5]|2[0-4]\d|1?\d?\d)\s*,\s*"
+    r"(?:0(?:\.\d+)?|1(?:\.0+)?)\s*\))\Z"
+)
+_SHADOW_VALUE = re.compile(
+    r"(?:none|(?:0|-?\d{1,2}px)\s+(?:0|-?\d{1,2}px)\s+(?:0|\d{1,2}px)(?:\s+(?:0|-?\d{1,2}px))?\s+"
+    r"(?:#[0-9A-Fa-f]{6}|rgba\(\s*(?:25[0-5]|2[0-4]\d|1?\d?\d)\s*,\s*"
+    r"(?:25[0-5]|2[0-4]\d|1?\d?\d)\s*,\s*(?:25[0-5]|2[0-4]\d|1?\d?\d)\s*,\s*"
+    r"(?:0(?:\.\d+)?|1(?:\.0+)?)\s*\)))\Z"
+)
 _SHA256 = re.compile(r"[0-9a-f]{64}\Z")
 _MAX_ASS_DIMENSION = 8192
 _MAX_CUE_GAP_MS = 600
@@ -81,6 +326,90 @@ def _validate_style(style: Mapping[str, Any], *, width: int, height: int) -> dic
         "margin_v": margin_v,
         "max_words_per_cue": max_words,
         "anchor": "bottom-center",
+    }
+
+
+def karaoke_style_for_preset(style_id: str | None) -> dict[str, Any]:
+    base = copy.deepcopy(DEFAULT_KARAOKE_STYLE)
+    if style_id is None:
+        return base
+    if not isinstance(style_id, str) or style_id not in KARAOKE_STYLE_THEMES:
+        raise ValueError(f"unsupported karaoke theme: {style_id}")
+    return {**base, "theme": style_id, **copy.deepcopy(KARAOKE_STYLE_THEMES[style_id])}
+
+
+def validate_karaoke_style(
+    overrides: Mapping[str, Any] | None = None,
+    *,
+    base_style: Mapping[str, Any] | None = None,
+    width: int = 1080,
+    height: int = 1920,
+) -> dict[str, Any]:
+    merged = copy.deepcopy(dict(base_style) if base_style is not None else DEFAULT_KARAOKE_STYLE)
+    if overrides is not None:
+        if not isinstance(overrides, Mapping):
+            raise ValueError("karaoke_style must be an object")
+        unknown = set(overrides) - _KARAOKE_FIELDS
+        if unknown:
+            raise ValueError(f"unsupported karaoke_style field: {sorted(unknown)[0]}")
+        for key, value in overrides.items():
+            merged[key] = copy.deepcopy(value)
+    if set(merged) != _KARAOKE_FIELDS:
+        raise ValueError("karaoke_style is missing required fields")
+
+    theme = merged["theme"]
+    if not isinstance(theme, str) or not _THEME_NAME.fullmatch(theme):
+        raise ValueError("karaoke_style.theme is invalid")
+    font_name = merged["font_name"]
+    if not isinstance(font_name, str) or not _FONT_NAME.fullmatch(font_name):
+        raise ValueError("karaoke_style.font_name contains unsupported characters")
+    fallback = merged["font_fallback"]
+    if (
+        not isinstance(fallback, list)
+        or not 1 <= len(fallback) <= 6
+        or any(not isinstance(item, str) or not _FONT_NAME.fullmatch(item) for item in fallback)
+    ):
+        raise ValueError("karaoke_style.font_fallback must contain 1-6 valid font names")
+    if type(merged["bold"]) is not bool:
+        raise ValueError("karaoke_style.bold must be boolean")
+    if merged["anchor"] != "bottom-center":
+        raise ValueError("karaoke_style.anchor must be bottom-center")
+
+    for color_key in ("inactive_color", "active_color", "outline_color", "pill_bg", "pill_border", "active_bg"):
+        val = merged[color_key]
+        if not isinstance(val, str) or not _COLOR_VALUE.fullmatch(val):
+            raise ValueError(f"karaoke_style.{color_key} must be #RRGGBB, rgba(...), or transparent")
+    if not isinstance(merged["pill_shadow"], str) or not _SHADOW_VALUE.fullmatch(merged["pill_shadow"]):
+        raise ValueError("karaoke_style.pill_shadow contains unsupported syntax")
+
+    return {
+        "theme": theme,
+        "font_name": font_name,
+        "font_fallback": list(fallback),
+        "font_size": _integer(merged["font_size"], "font_size", minimum=18, maximum=112),
+        "bold": merged["bold"],
+        "outline": _finite_number(merged["outline"], "outline", minimum=0, maximum=8),
+        "shadow": _finite_number(merged["shadow"], "shadow", minimum=0, maximum=8),
+        "margin_l": _integer(merged["margin_l"], "margin_l", minimum=0, maximum=width),
+        "margin_r": _integer(merged["margin_r"], "margin_r", minimum=0, maximum=width),
+        "margin_v": _integer(merged["margin_v"], "margin_v", minimum=0, maximum=height),
+        "max_words_per_cue": _integer(merged["max_words_per_cue"], "max_words_per_cue", minimum=1, maximum=8),
+        "anchor": "bottom-center",
+        "inactive_color": merged["inactive_color"],
+        "active_color": merged["active_color"],
+        "outline_color": merged["outline_color"],
+        "pill_bg": merged["pill_bg"],
+        "pill_border": merged["pill_border"],
+        "pill_border_width": _integer(merged["pill_border_width"], "pill_border_width", minimum=0, maximum=8),
+        "pill_radius": _integer(merged["pill_radius"], "pill_radius", minimum=0, maximum=64),
+        "pill_pad_x": _integer(merged["pill_pad_x"], "pill_pad_x", minimum=0, maximum=80),
+        "pill_pad_y": _integer(merged["pill_pad_y"], "pill_pad_y", minimum=0, maximum=48),
+        "pill_blur": _integer(merged["pill_blur"], "pill_blur", minimum=0, maximum=40),
+        "pill_shadow": merged["pill_shadow"],
+        "active_scale": _finite_number(merged["active_scale"], "active_scale", minimum=1.0, maximum=1.4),
+        "active_bg": merged["active_bg"],
+        "pause_bridge_ms": _integer(merged["pause_bridge_ms"], "pause_bridge_ms", minimum=0, maximum=1000),
+        "word_bridge_ms": _integer(merged["word_bridge_ms"], "word_bridge_ms", minimum=0, maximum=500),
     }
 
 
@@ -221,6 +550,8 @@ def render_karaoke_subtitles(
     track_duration_ms: int,
     width: int = 1080,
     height: int = 1920,
+    style_id: str | None = None,
+    karaoke_style: Mapping[str, Any] | None = None,
 ) -> bytes:
     if not isinstance(audio_sha256, str) or not _SHA256.fullmatch(audio_sha256):
         raise ValueError("audio_sha256 must be lowercase SHA-256 hex")
@@ -228,7 +559,10 @@ def render_karaoke_subtitles(
         raise ValueError("track_duration_ms must be a positive integer")
     width = _integer(width, "width", minimum=1, maximum=_MAX_ASS_DIMENSION)
     height = _integer(height, "height", minimum=1, maximum=_MAX_ASS_DIMENSION)
-    style = _validate_style(MOBILE_ASS_STYLE, width=width, height=height)
+    base_style = karaoke_style_for_preset(style_id)
+    style_document = validate_karaoke_style(
+        karaoke_style, base_style=base_style, width=width, height=height,
+    )
     validated = validate_speech_timeline(
         timeline, audio_sha256=audio_sha256, duration_ms=track_duration_ms,
     )
@@ -239,14 +573,8 @@ def render_karaoke_subtitles(
     if any(word["timing_status"] == "unresolved" for word in validated["words"]):
         raise ValueError("unresolved word timing cannot create karaoke subtitles")
 
-    style_document = {
-        **style,
-        "inactive_color": "#FFFFFF",
-        "active_color": "#FE7945",
-        "outline_color": "#000000",
-    }
     groups = []
-    for index, group in enumerate(_cue_groups(validated["words"], style["max_words_per_cue"]), start=1):
+    for index, group in enumerate(_cue_groups(validated["words"], style_document["max_words_per_cue"]), start=1):
         groups.append({
             "id": f"g{index:04d}",
             "start_ms": group[0]["start_ms"],

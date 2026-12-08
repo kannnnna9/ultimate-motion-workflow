@@ -105,10 +105,14 @@ class SubtitleRendererTests(unittest.TestCase):
         self.assertEqual(document["duration_ms"], 18000)
         self.assertEqual(document["groups"][1]["words"][0]["start_ms"], 12128)
         self.assertEqual(document["groups"][1]["words"][1]["end_ms"], 14049)
-        self.assertEqual(document["style"]["font_name"], "DejaVu Sans")
-        self.assertEqual(document["style"]["font_size"], 56)
+        self.assertEqual(document["style"]["font_name"], "Montserrat")
+        self.assertIn("Inter", document["style"]["font_fallback"])
+        self.assertEqual(document["style"]["font_size"], 54)
         self.assertEqual(document["style"]["active_color"], "#FE7945")
         self.assertEqual(document["style"]["inactive_color"], "#FFFFFF")
+        self.assertEqual(document["style"]["pill_bg"], "rgba(11, 15, 25, 0.78)")
+        self.assertEqual(document["style"]["active_scale"], 1.1)
+        self.assertEqual(document["style"]["pause_bridge_ms"], 220)
         self.assertEqual(output, render(timeline, audio_sha256=AUDIO_SHA256, track_duration_ms=18000))
 
     def test_karaoke_sidecar_rejects_stale_hash_and_invalid_word_ranges(self):
@@ -173,6 +177,34 @@ class SubtitleRendererTests(unittest.TestCase):
         huge_style = {**MOBILE_ASS_STYLE, "outline": 10**1000}
         with self.assertRaisesRegex(ValueError, "finite number"):
             self.render(style=huge_style)
+
+    def test_karaoke_themes_cover_all_registry_styles_and_validate_hard_shadows(self):
+        from ump_core.kit import load_style_ids
+
+        style_ids = set(load_style_ids())
+        self.assertEqual(set(subtitle_module.KARAOKE_STYLE_THEMES), style_ids)
+        timeline = long_name_timeline()
+        for sid in sorted(style_ids):
+            with self.subTest(style_id=sid):
+                out = subtitle_module.render_karaoke_subtitles(
+                    timeline, audio_sha256=AUDIO_SHA256, track_duration_ms=18000, style_id=sid,
+                )
+                doc = json.loads(out)
+                self.assertEqual(doc["style"]["theme"], sid)
+                validated = subtitle_module.validate_karaoke_style(doc["style"])
+                self.assertEqual(validated["theme"], sid)
+
+    def test_karaoke_style_rejects_css_injection(self):
+        bad_cases = (
+            {"font_name": "Montserrat;background:url(x)"},
+            {"pill_bg": "red;position:fixed"},
+            {"pill_shadow": "0 0 8px rgba(0,0,0,0.5);content:'x'"},
+            {"active_bg": "expression(alert(1))"},
+            {"pause_bridge_ms": 2000},
+        )
+        for bad in bad_cases:
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                subtitle_module.validate_karaoke_style(bad)
 
 
 if __name__ == "__main__":

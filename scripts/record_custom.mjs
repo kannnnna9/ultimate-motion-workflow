@@ -45,7 +45,7 @@ function readProject(file) {
   const tracks = project.audio_tracks ?? [];
   const speechAnchors = project.speech_anchors ?? [];
   if (width !== 1080 || height !== 1920 || fps !== 30 ||
-      !Number.isInteger(durationFrames) || durationFrames < 1 || durationFrames > 1800 ||
+      !Number.isInteger(durationFrames) || durationFrames < 1 || durationFrames > 3600 ||
       typeof audioEnabled !== 'boolean' || typeof drawsSpeechText !== 'boolean' ||
       !['none', 'ass', 'web'].includes(subtitleMode) || !Array.isArray(tracks) || !Array.isArray(speechAnchors) ||
       project.subtitles_enabled !== (subtitleMode !== 'none') ||
@@ -113,12 +113,54 @@ function readTimeline(file, metadata, workspace) {
   return { words: payload.words, anchors: payload.anchors };
 }
 
-const KARAOKE_STYLE = {
-  font_name: 'DejaVu Sans', font_size: 56, bold: true, outline: 3, shadow: 0,
-  margin_l: 64, margin_r: 64, margin_v: 230, max_words_per_cue: 5,
-  anchor: 'bottom-center', inactive_color: '#FFFFFF', active_color: '#FE7945',
-  outline_color: '#000000',
-};
+const KARAOKE_STYLE_KEYS = [
+  'active_bg', 'active_color', 'active_scale', 'anchor', 'bold', 'font_fallback',
+  'font_name', 'font_size', 'inactive_color', 'margin_l', 'margin_r', 'margin_v',
+  'max_words_per_cue', 'outline', 'outline_color', 'pause_bridge_ms', 'pill_bg',
+  'pill_blur', 'pill_border', 'pill_border_width', 'pill_pad_x', 'pill_pad_y',
+  'pill_radius', 'pill_shadow', 'shadow', 'theme', 'word_bridge_ms',
+];
+const FONT_NAME_RE = /^[A-Za-z0-9][A-Za-z0-9 _-]{0,63}$/;
+const THEME_NAME_RE = /^[a-z][a-z0-9_-]{0,47}$/;
+const COLOR_VALUE_RE = /^(?:transparent|#[0-9A-Fa-f]{6}|rgba\(\s*(?:25[0-5]|2[0-4]\d|1?\d?\d)\s*,\s*(?:25[0-5]|2[0-4]\d|1?\d?\d)\s*,\s*(?:25[0-5]|2[0-4]\d|1?\d?\d)\s*,\s*(?:0(?:\.\d+)?|1(?:\.0+)?)\s*\))$/;
+const SHADOW_VALUE_RE = /^(?:none|(?:0|-?\d{1,2}px)\s+(?:0|-?\d{1,2}px)\s+(?:0|\d{1,2}px)(?:\s+(?:0|-?\d{1,2}px))?\s+(?:#[0-9A-Fa-f]{6}|rgba\(\s*(?:25[0-5]|2[0-4]\d|1?\d?\d)\s*,\s*(?:25[0-5]|2[0-4]\d|1?\d?\d)\s*,\s*(?:25[0-5]|2[0-4]\d|1?\d?\d)\s*,\s*(?:0(?:\.\d+)?|1(?:\.0+)?)\s*\)))$/;
+
+function isValidKaraokeStyle(style) {
+  if (!style || typeof style !== 'object' || Array.isArray(style)) return false;
+  if (Object.keys(style).sort().join(',') !== KARAOKE_STYLE_KEYS.join(',')) return false;
+  const intIn = (v, lo, hi) => Number.isInteger(v) && v >= lo && v <= hi;
+  const numIn = (v, lo, hi) => typeof v === 'number' && Number.isFinite(v) && v >= lo && v <= hi;
+  return (
+    typeof style.theme === 'string' && THEME_NAME_RE.test(style.theme) &&
+    typeof style.font_name === 'string' && FONT_NAME_RE.test(style.font_name) &&
+    Array.isArray(style.font_fallback) && style.font_fallback.length >= 1 && style.font_fallback.length <= 6 &&
+    style.font_fallback.every(item => typeof item === 'string' && FONT_NAME_RE.test(item)) &&
+    intIn(style.font_size, 18, 112) &&
+    typeof style.bold === 'boolean' &&
+    numIn(style.outline, 0, 8) &&
+    numIn(style.shadow, 0, 8) &&
+    intIn(style.margin_l, 0, 1080) &&
+    intIn(style.margin_r, 0, 1080) &&
+    intIn(style.margin_v, 0, 1920) &&
+    intIn(style.max_words_per_cue, 1, 8) &&
+    style.anchor === 'bottom-center' &&
+    typeof style.inactive_color === 'string' && COLOR_VALUE_RE.test(style.inactive_color) &&
+    typeof style.active_color === 'string' && COLOR_VALUE_RE.test(style.active_color) &&
+    typeof style.outline_color === 'string' && COLOR_VALUE_RE.test(style.outline_color) &&
+    typeof style.pill_bg === 'string' && COLOR_VALUE_RE.test(style.pill_bg) &&
+    typeof style.pill_border === 'string' && COLOR_VALUE_RE.test(style.pill_border) &&
+    intIn(style.pill_border_width, 0, 8) &&
+    intIn(style.pill_radius, 0, 64) &&
+    intIn(style.pill_pad_x, 0, 80) &&
+    intIn(style.pill_pad_y, 0, 48) &&
+    intIn(style.pill_blur, 0, 40) &&
+    typeof style.pill_shadow === 'string' && SHADOW_VALUE_RE.test(style.pill_shadow) &&
+    numIn(style.active_scale, 1.0, 1.4) &&
+    typeof style.active_bg === 'string' && COLOR_VALUE_RE.test(style.active_bg) &&
+    intIn(style.pause_bridge_ms, 0, 1000) &&
+    intIn(style.word_bridge_ms, 0, 500)
+  );
+}
 
 function readKaraoke(file, metadata, timelineData, workspace) {
   if (metadata.subtitleMode !== 'web') {
@@ -146,8 +188,7 @@ function readKaraoke(file, metadata, timelineData, workspace) {
   const keys = ['audio_sha256', 'canvas', 'duration_ms', 'effect', 'groups', 'mode', 'schema_version', 'style'];
   const exactKeys = (value, expected) => value && typeof value === 'object' && !Array.isArray(value) &&
     Object.keys(value).sort().join(',') === [...expected].sort().join(',');
-  const styleMatches = exactKeys(payload?.style, Object.keys(KARAOKE_STYLE)) &&
-    Object.entries(KARAOKE_STYLE).every(([key, value]) => payload.style[key] === value);
+  const styleMatches = isValidKaraokeStyle(payload?.style);
   const canvasMatches = exactKeys(payload?.canvas, ['width', 'height']) &&
     payload.canvas.width === 1080 && payload.canvas.height === 1920;
   if (!exactKeys(payload, keys) || payload.schema_version !== 1 || payload.mode !== 'web' ||
@@ -164,7 +205,7 @@ function readKaraoke(file, metadata, timelineData, workspace) {
         !Number.isInteger(group.start_ms) || !Number.isInteger(group.end_ms) ||
         group.start_ms < 0 || group.start_ms >= group.end_ms ||
         !Array.isArray(group.words) || group.words.length < 1 ||
-        group.words.length > KARAOKE_STYLE.max_words_per_cue ||
+        group.words.length > payload.style.max_words_per_cue ||
         group.start_ms !== group.words[0]?.start_ms || group.end_ms !== group.words.at(-1)?.end_ms) {
       fail('karaoke subtitle JSON contains an invalid phrase group');
     }
@@ -258,16 +299,28 @@ async function openScene(htmlPath, meta, state, workspace, timelineData, karaoke
         host.setAttribute('data-ump-karaoke-root', '');
         const shadow = host.attachShadow({ mode: 'closed' });
         const css = document.createElement('style');
+        const generics = new Set(['sans-serif', 'serif', 'monospace']);
+        const fontStack = [karaokeStyle.font_name, ...karaokeStyle.font_fallback]
+          .map(name => (generics.has(name) ? name : `"${name}"`))
+          .join(', ');
         css.textContent = `
           :host{all:initial;position:fixed;inset:0;z-index:2147483647;pointer-events:none;display:block}
           .phrase-stack{position:absolute;left:${karaokeStyle.margin_l}px;right:${karaokeStyle.margin_r}px;
             bottom:${karaokeStyle.margin_v}px;margin:0 auto;max-width:calc(100vw - ${karaokeStyle.margin_l + karaokeStyle.margin_r}px);
-            display:flex;flex-direction:column;align-items:stretch;justify-content:center}
-          .phrase{width:100%;color:${karaokeStyle.inactive_color};font-family:"${karaokeStyle.font_name}",sans-serif;
-            font-size:${karaokeStyle.font_size}px;font-weight:${karaokeStyle.bold ? 700 : 400};
-            line-height:1.08;text-align:center;white-space:normal;overflow-wrap:anywhere;
+            display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px}
+          .phrase{width:fit-content;max-width:100%;box-sizing:border-box;color:${karaokeStyle.inactive_color};
+            font-family:${fontStack};font-size:${karaokeStyle.font_size}px;font-weight:${karaokeStyle.bold ? 700 : 400};
+            line-height:1.24;text-align:center;white-space:normal;overflow-wrap:anywhere;
+            background:${karaokeStyle.pill_bg};backdrop-filter:blur(${karaokeStyle.pill_blur}px);
+            -webkit-backdrop-filter:blur(${karaokeStyle.pill_blur}px);
+            border:${karaokeStyle.pill_border_width}px solid ${karaokeStyle.pill_border};
+            border-radius:${karaokeStyle.pill_radius}px;
+            padding:${karaokeStyle.pill_pad_y}px ${karaokeStyle.pill_pad_x}px;
+            box-shadow:${karaokeStyle.pill_shadow};
             -webkit-text-stroke:${karaokeStyle.outline}px ${karaokeStyle.outline_color};paint-order:stroke fill}
-          .word{display:inline}.active{color:${karaokeStyle.active_color}}
+          .word{display:inline-block;transform-origin:center center;padding:0 1px}
+          .word.active{color:${karaokeStyle.active_color};transform:scale(${karaokeStyle.active_scale});
+            background:${karaokeStyle.active_bg};border-radius:8px;padding:0 4px}
         `;
         const phraseStack = document.createElement('div');
         phraseStack.className = 'phrase-stack';
@@ -293,6 +346,7 @@ async function openScene(htmlPath, meta, state, workspace, timelineData, karaoke
           }
           return phraseViews.get(groupIndex);
         };
+        const wordHoldMs = Math.max(1000 / payload.fps, karaokeStyle.word_bridge_ms || 0);
         const updateKaraoke = seconds => {
           if (!Number.isFinite(seconds) || seconds < 0) throw new Error('karaoke seek time is invalid');
           const frame = Math.round(seconds * payload.fps);
@@ -304,7 +358,7 @@ async function openScene(htmlPath, meta, state, workspace, timelineData, karaoke
               const next = words[index + 1];
               const nextFrame = Math.ceil(next.start_ms * payload.fps / 1000);
               if (sampleMs >= previous.end_ms && sampleMs < next.start_ms &&
-                  next.start_ms - previous.end_ms < 1000 / payload.fps && frame < nextFrame) {
+                  next.start_ms - previous.end_ms < wordHoldMs && frame < nextFrame) {
                 activeWords = [previous];
                 break;
               }
@@ -314,6 +368,17 @@ async function openScene(htmlPath, meta, state, workspace, timelineData, karaoke
           if (!visibleGroups.length) {
             visibleGroups = groups.flatMap((group, index) =>
               sampleMs >= group.start_ms && sampleMs < group.end_ms ? [index] : []);
+          }
+          if (!visibleGroups.length && karaokeStyle.pause_bridge_ms > 0) {
+            for (let index = 0; index + 1 < groups.length; index++) {
+              const prevGroup = groups[index];
+              const nextGroup = groups[index + 1];
+              if (sampleMs >= prevGroup.end_ms && sampleMs < nextGroup.start_ms &&
+                  nextGroup.start_ms - prevGroup.end_ms <= karaokeStyle.pause_bridge_ms) {
+                visibleGroups = [index];
+                break;
+              }
+            }
           }
           const sameGroups = currentGroupIndices.length === visibleGroups.length &&
             currentGroupIndices.every((groupIndex, index) => groupIndex === visibleGroups[index]);
