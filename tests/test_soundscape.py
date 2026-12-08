@@ -178,6 +178,24 @@ class SoundscapeUnitTests(unittest.TestCase):
 
             self.assertLess(_rms(duck_wav, 0.7, 1.6), _rms(noduck_wav, 0.7, 1.6))
 
+    def test_duration_boundaries_1s_and_120s(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            p_short = root / "bgm_1s.wav"
+            p_long = root / "bgm_120s.wav"
+            meta_short = soundscape.synthesize_bgm(p_short, duration_ms=1_000, mood="calm-explainer", seed=1)
+            meta_long = soundscape.synthesize_bgm(p_long, duration_ms=120_000, mood="tech-pulse", seed=2)
+            self.assertEqual(meta_short["duration_ms"], 1_000)
+            self.assertEqual(meta_long["duration_ms"], 120_000)
+            self.assertLessEqual(p_long.stat().st_size, 20 * 1024 * 1024)
+            with wave.open(str(p_short), "rb") as w_short:
+                self.assertEqual(w_short.getnchannels(), 2)
+                self.assertEqual(w_short.getnframes(), soundscape.SAMPLE_RATE)
+            with wave.open(str(p_long), "rb") as w_long:
+                self.assertEqual(w_long.getnchannels(), 2)
+                self.assertEqual(w_long.getnframes(), 120 * soundscape.SAMPLE_RATE)
+
 
 if __name__ == "__main__":
     unittest.main()
+

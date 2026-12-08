@@ -335,3 +335,78 @@ class WorkerTests(unittest.TestCase):
             worker.prepare_audio(self.root, runner)
         self.assertIn('external', calls[0])
         self.assertFalse((work / 'captions.json').exists())
+
+
+class WorkerV230ProjectionAndDurationTests(unittest.TestCase):
+    def test_projection_is_populated(self):
+        import json
+        from ump_core import resources
+
+        proj = resources.estimate_render_projection('custom_render', audio_enabled=True)
+        self.assertGreater(proj['projected_bytes'], 0)
+        self.assertGreater(proj['projected_temp_bytes'], 0)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            store = JobStore(root)
+            run_dir = root / 'runs' / 'r1'
+            run_dir.mkdir(parents=True)
+            report = {
+                'schema_version': 1,
+                'status': 'running',
+                'workload': 'custom_render',
+                'backend': 'custom',
+                'projection': proj,
+                'budget_checks': [],
+                'budget': None,
+                'disk_before': None,
+                'disk_after': None,
+                'wall_time_seconds': 0.0,
+                'peak_memory_bytes': 0,
+            }
+            fake_sample = {
+                'root_free_bytes': 20 * 1024**3,
+                'data_root_free_bytes': 20 * 1024**3,
+                'data_root_used_bytes': 1 * 1024**3,
+                'temp_free_bytes': 8 * 1024**3,
+                'root_device': 1,
+                'data_root_device': 1,
+                'memory_headroom_bytes': 2 * 1024**3,
+                'memory_headroom_complete': True,
+            }
+            with patch.object(resources, 'probe_resources', return_value=dict(fake_sample)):
+                for phase in ('initial', 'custom_capture', 'custom_ready'):
+                    worker._run_budget_check(store, run_dir, 'custom_render', proj, report, phase, 0.0)
+
+            self.assertEqual(report['budget']['decision'], 'allow')
+            self.assertGreater(report['budget']['projected_bytes'], 0)
+            self.assertGreater(report['budget']['projected_temp_bytes'], 0)
+            saved = json.loads((run_dir / 'resources.json').read_text(encoding='utf-8'))
+            self.assertGreater(saved['budget']['projected_bytes'], 0)
+            self.assertGreater(saved['budget']['projected_temp_bytes'], 0)
+
+    def test_duration_cap_boundary(self):
+        from ump_core import composition
+
+        base = {
+            'html': '<!doctype html><body><p>ok</p></body>',
+            'width': 1080,
+            'height': 1920,
+            'fps': 30,
+            'audio_enabled': False,
+            'subtitles_enabled': False,
+        }
+        for valid_frames in (1800, 1801, 3600):
+            validated = composition.validate_composition({**base, 'duration_frames': valid_frames})
+            self.assertEqual(validated['duration_frames'], valid_frames)
+
+        with self.assertRaises(DomainError) as exc_info:
+            composition.validate_composition({**base, 'duration_frames': 3601})
+        self.assertEqual(exc_info.exception.code, 'DURATION_LIMIT_EXCEEDED')
+
+        self.assertEqual(worker._render_timeout_seconds(1800), 900.0)
+        self.assertEqual(worker._render_timeout_seconds(1801), 907.0)
+        self.assertEqual(worker._render_timeout_seconds(3600), 1212.0)
+        with patch.object(worker, 'RUN_TIMEOUT', 0.2):
+            self.assertEqual(worker._render_timeout_seconds(3600), 0.2)
+

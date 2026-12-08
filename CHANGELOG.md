@@ -2,6 +2,29 @@
 
 Perubahan yang terlihat oleh pengguna dicatat di sini mengikuti [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) dan [Semantic Versioning](https://semver.org/).
 
+## [2.3.0] - 2026-12-08
+
+### Added
+
+- **Living World & Explicit Camera Rig (`UMPKit.createWorld`):** Menambahkan kanvas full-bleed `1080×1920` bebas kotak PPT dengan lapisan parallax (`world.layer({ id, depth })`), atmosfer gradien offline (`world.atmosphere('space'|'tropical'|'rain'|'dry')`), serta keyframe kamera eksplisit non-otomatis (`camera.key`, `camera.cut`, `camera.hold(from, to, { change })` yang mewajibkan deklarasi perubahan visual di dalam frame), plus `world.beat` dan `world.mountTimeline`.
+- **Universal 9:16 Safe-Zone Shell & 20-Style Visual Kit (`kit/ump-shell.css`, `kit/ump-kit.js`, `ump_core/kit.py`):** Menambahkan kit tema lengkap untuk seluruh 20 style di `styles/registry.json`, mencakup 5 zona aman portrait (`1080×1920`), primitif peta/sains (`map.asiaAustralia`, `map.indonesia`, `map.world`, `science.earthTilt` dengan opsi `frameless` dan `fit`), panah ber-arrowhead geometris (`curvedArrow`, `flowBand`), `calloutPin`, 26 ikon, kartu, dan chart deterministik.
+- **Theme-Aware Frosted-Pill Karaoke (`ump_core/subtitles.py`, `scripts/record_custom.mjs`):** Overlay karaoke kini menyesuaikan palet masing-masing dari 20 style (`pill_bg`, `pill_blur`, tipografi Montserrat/Inter fallback, highlight aktif `scale(1.1)`, dan `pause_bridge_ms: 220`), dengan dukungan override opsional `karaoke_style`.
+- **Soundscape Offline & Auto-Ducking (`ump_core/soundscape.py`, `ump_core/tools.py`, `ump_core/worker.py`):** Menambahkan generator WAV stereo deterministik berbasis stdlib (`synthesize_bgm`, `synthesize_sfx`) serta filtergraph FFmpeg `sidechaincompress` + `loudnorm` (-14 LUFS) + `alimiter` melalui `audio_mix`.
+- **Check Video Pixel-Delta (`ump_core/quality.py:measure_static_seconds`):** Mendekode frame RGB24 `180×320` untuk menandai jeda statis tak dijelaskan `> 3` detik berturut-turut (`pending_review`) sambil mengecualikan window `camera.hold` yang dideklarasikan.
+- **Rujukan Baru:** Menambahkan `skills/motion-pipeline/references/camera-rig.md` dan `skills/motion-pipeline/references/kit-9x16.md`.
+
+### Changed
+
+- **Batas Durasi Custom Composition (`3600` Frame / 120 Detik):** Menaikkan `MAX_DURATION_FRAMES` dari `1800` ke `3600` di `ump_core/composition.py` dan `scripts/record_custom.mjs`, disertai penskalaan timeout worker render (`_render_timeout_seconds`) di atas `1800` frame (~`1212` dtk pada `3600` frame) tanpa mengubah `sandbox.MAX_RUNTIME_S` ASR.
+- **Pemulihan & Perampingan `skills/motion-pipeline/SKILL.md` (`<= 26 KB`):** Memulihkan penuh panduan penyutradaraan v2.2.6 (tabel keputusan kamera, aksi brief-ke-layar, prinsip kreatif, panduan ilustrasi, rujukan `anatomi`/`benda-kendaraan`/`tempat-lingkungan`, dan penanganan vision timeout) bersama gerbang wajib verb shot (`cut`/`move`/`hold`) serta contoh ringkas Camera Rig.
+
+### Fixed
+
+- Memperbaiki frame 0 blank akibat default `fadeIn` di `createTimeline` (`start <= 0.001` kini memakai `fadeIn = 0` dan `seek(0)` langsung dipanggil saat inisialisasi).
+- Memperbaiki urutan `.ump-footnote` di `createScene` agar dirender di bawah `slotB` (bukan di atas kartu) serta mendukung opsi `header: false` dan `frameless: true`.
+- Memperbaiki penempatan callout `dry-east` / `wet-west` dan label `AUSTRALIA` di `map.asiaAustralia` agar tidak tumpang tindih serta memulai aliran angin kemarau dari dalam daratan Australia.
+- Memperbaiki `resources.json` di worker agar `budget.projected_bytes` dan `budget.projected_temp_bytes` top-level mempertahankan puncak proyeksi aktif setelah fase `custom_ready`.
+
 ## [2.2.6] - 2026-12-05
 
 ### Changed

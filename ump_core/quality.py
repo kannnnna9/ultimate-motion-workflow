@@ -526,3 +526,139 @@ def build_review(binding: dict[str, Any], checks: list[dict[str, Any]],
         "evidence": evidence,
         "overall_status": overall,
     }
+
+
+def _interval_is_held(start_s: float, end_s: float, dt_s: float, declared_holds: list[dict[str, Any]] | None) -> bool:
+    if not declared_holds:
+        return False
+    for item in declared_holds:
+        if not isinstance(item, dict):
+            continue
+        change = item.get("change")
+        if not isinstance(change, str) or not change.strip():
+            continue
+        try:
+            hold_from = float(item["from"])
+            hold_to = float(item["to"])
+        except (KeyError, TypeError, ValueError):
+            continue
+        if hold_to <= hold_from:
+            continue
+        overlap = min(end_s, hold_to) - max(start_s, hold_from)
+        if overlap >= 0.5 * dt_s:
+            return True
+    return False
+
+
+def measure_static_seconds(
+    video_path: str | Path,
+    *,
+    sample_fps: int | float = 1,
+    min_delta_ratio: float = 0.02,
+    max_consecutive_static: int | float = 3,
+    declared_holds: list[dict[str, Any]] | None = None,
+) -> dict[str, Any]:
+    """Measure static-frame streaks from decoded downscaled RGB24 frames.
+
+    Flags `status="pending_review"` when unexplained static consecutive windows
+    exceed `max_consecutive_static` seconds (default 3s). Windows covered by a
+    declared hold (`{"from": s, "to": s, "change": "..."}`) are exempted.
+    """
+    import statistics
+    import subprocess
+
+    fps_val = float(sample_fps)
+    if fps_val <= 0:
+        raise QualityError("sample_fps must be positive")
+    video = Path(video_path)
+    if not video.is_file():
+        raise QualityError(f"video_not_found: {video}")
+
+    w, h = 180, 320
+    frame_bytes = w * h * 3
+    total_pixels = w * h
+    cmd = [
+        "ffmpeg",
+        "-v",
+        "error",
+        "-nostdin",
+        "-i",
+        str(video),
+        "-vf",
+        f"fps={fps_val:g},scale={w}:{h}:flags=fast_bilinear",
+        "-f",
+        "rawvideo",
+        "-pix_fmt",
+        "rgb24",
+        "-",
+    ]
+    proc = subprocess.run(cmd, capture_output=True, check=False, timeout=60)
+    if proc.returncode != 0:
+        err = proc.stderr.decode("utf-8", "ignore").strip()[:200]
+        raise QualityError(f"ffmpeg decode failed: {err}")
+
+    raw = proc.stdout
+    n_frames = len(raw) // frame_bytes
+    if n_frames < 2:
+        return {
+            "status": "pass",
+            "sample_fps": fps_val,
+            "frame_count": n_frames,
+            "median_change_ratio": 0.0,
+            "static_seconds": 0.0,
+            "longest_static_streak": 0.0,
+            "windows": [],
+        }
+
+    dt = 1.0 / fps_val
+    mv = memoryview(raw)
+    windows: list[dict[str, Any]] = []
+    ratios: list[float] = []
+    static_seconds = 0.0
+    longest_streak = 0.0
+    current_streak = 0.0
+
+    for idx in range(1, n_frames):
+        f0 = mv[(idx - 1) * frame_bytes : idx * frame_bytes]
+        f1 = mv[idx * frame_bytes : (idx + 1) * frame_bytes]
+        changed = sum(
+            1
+            for r0, g0, b0, r1, g1, b1 in zip(f0[0::3], f0[1::3], f0[2::3], f1[0::3], f1[1::3], f1[2::3])
+            if abs(r1 - r0) + abs(g1 - g0) + abs(b1 - b0) > 18
+        )
+        ratio = changed / total_pixels
+        ratios.append(ratio)
+        start_s = (idx - 1) * dt
+        end_s = idx * dt
+        is_static = ratio < float(min_delta_ratio)
+        is_exempt = bool(is_static and _interval_is_held(start_s, end_s, dt, declared_holds))
+        if is_static and not is_exempt:
+            static_seconds += dt
+            current_streak += dt
+            if current_streak > longest_streak:
+                longest_streak = current_streak
+        else:
+            current_streak = 0.0
+        windows.append(
+            {
+                "start_s": round(start_s, 3),
+                "end_s": round(end_s, 3),
+                "change_ratio": round(ratio, 6),
+                "static": is_static,
+                "exempt": is_exempt,
+            }
+        )
+
+    median_ratio = round(float(statistics.median(ratios)), 6) if ratios else 0.0
+    longest_rounded = round(longest_streak, 3)
+    status = "pending_review" if longest_streak > float(max_consecutive_static) + 1e-9 else "pass"
+    return {
+        "status": status,
+        "sample_fps": fps_val,
+        "frame_count": n_frames,
+        "median_change_ratio": median_ratio,
+        "static_seconds": round(static_seconds, 3),
+        "longest_static_streak": longest_rounded,
+        "windows": windows,
+    }
+

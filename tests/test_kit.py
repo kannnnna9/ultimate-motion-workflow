@@ -174,6 +174,288 @@ class KitAndSafeZoneTests(unittest.TestCase):
             self.assertNotEqual(png0, png1)
             self.assertNotEqual(png1, png2)
 
+    def _stage_and_eval_html(self, html_text: str, fn):
+        if os.environ.get("UMP_BROWSER") == "0":
+            self.skipTest("browser probes disabled")
+        chrome = next(
+            (p for p in ("/usr/bin/google-chrome", "/usr/bin/chromium", "/usr/bin/chromium-browser") if Path(p).exists()),
+            None,
+        )
+        if chrome is None:
+            self.skipTest("Chrome/Chromium unavailable")
+        try:
+            from playwright.sync_api import sync_playwright
+        except ImportError:
+            self.skipTest("playwright unavailable")
+
+        with tempfile.TemporaryDirectory() as tmp:
+            ws = Path(tmp)
+            (ws / "kit").mkdir(mode=0o700)
+            for rel, blob in kit.read_kit_blobs(REPO_ROOT):
+                (ws / rel).write_bytes(blob)
+            html_path = ws / "index.html"
+            html_path.write_text(html_text, encoding="utf-8")
+            with sync_playwright() as p:
+                browser = p.chromium.launch(executable_path=chrome, headless=True, args=["--no-sandbox"])
+                try:
+                    page = browser.new_page(viewport={"width": 1080, "height": 1920}, device_scale_factor=1)
+                    page.goto(html_path.as_uri(), wait_until="load")
+                    return fn(page, ws)
+                finally:
+                    browser.close()
+
+    def test_frame_zero_is_not_blank(self):
+        blank_html = """<!doctype html><html><head>
+        <link rel="stylesheet" href="kit/ump-shell.css"><script src="kit/ump-kit.js"></script>
+        </head><body><div class="ump-canvas"></div><script>UMPKit.init('flat-vector');</script></body></html>"""
+        blank_png = self._stage_and_eval_html(blank_html, lambda pg, _ws: pg.screenshot())
+
+        scene_html = """<!doctype html><html><head>
+        <link rel="stylesheet" href="kit/ump-shell.css"><script src="kit/ump-kit.js"></script>
+        </head><body><div class="ump-canvas"></div><script>
+        const theme = UMPKit.init('flat-vector');
+        const sc = UMPKit.createScene({
+          id: 's0', eyebrow: 'BAB 1', title: 'Sumbu Bumi Miring',
+          slotA: UMPKit.science.earthTilt({ progress: 0.4, theme }),
+        });
+        UMPKit.createTimeline({ fps: 30, durationFrames: 120, scenes: [{ el: sc.root, start: 0, end: 4 }] });
+        </script></body></html>"""
+
+        def _check_scene(pg, _ws):
+            info = pg.evaluate("""() => {
+              const s = document.querySelector('#s0');
+              const cs = getComputedStyle(s);
+              return { opacity: cs.opacity, visibility: cs.visibility, svgW: s.querySelector('svg').getBoundingClientRect().width };
+            }""")
+            shot = pg.screenshot()
+            return info, shot
+
+        scene_info, scene_png = self._stage_and_eval_html(scene_html, _check_scene)
+        self.assertEqual(scene_info["opacity"], "1")
+        self.assertEqual(scene_info["visibility"], "visible")
+        self.assertGreater(scene_info["svgW"], 400)
+        self.assertNotEqual(scene_png, blank_png)
+        self.assertGreater(len(scene_png), len(blank_png) + 4000)
+
+        world_html = """<!doctype html><html><head>
+        <link rel="stylesheet" href="kit/ump-shell.css"><script src="kit/ump-kit.js"></script>
+        </head><body><div class="ump-canvas"></div><script>
+        const w = UMPKit.createWorld({ style: 'flat-vector' });
+        w.atmosphere('space');
+        const hero = w.layer({ id: 'hero', depth: 1.0 });
+        w.camera.key(0, { x: 540, y: 800, zoom: 1.0 }).hold(0, 2, { change: 'earth glow reveals' });
+        w.beat({ start: 0, end: 4, onSeek: ({ localProgress }) => hero.replaceChildren(UMPKit.science.earthTilt({ progress: Math.max(0.4, localProgress) })) });
+        w.mountTimeline({ fps: 30, durationFrames: 120 });
+        </script></body></html>"""
+
+        def _check_world(pg, _ws):
+            info = pg.evaluate("""() => {
+              const svg = document.querySelector('[data-layer-id="hero"] svg');
+              return { w: svg ? svg.getBoundingClientRect().width : 0, holds: window.UMP.getHolds() };
+            }""")
+            return info, pg.screenshot()
+
+        world_info, world_png = self._stage_and_eval_html(world_html, _check_world)
+        self.assertGreater(world_info["w"], 500)
+        self.assertEqual(len(world_info["holds"]), 1)
+        self.assertNotEqual(world_png, blank_png)
+        self.assertGreater(len(world_png), len(blank_png) + 4000)
+
+    def test_footnote_renders_below_slot_b(self):
+        html = """<!doctype html><html><head>
+        <link rel="stylesheet" href="kit/ump-shell.css"><script src="kit/ump-kit.js"></script>
+        </head><body><div class="ump-canvas"></div><script>
+        const theme = UMPKit.init('flat-vector');
+        UMPKit.createScene({
+          id: 's1', active: true, eyebrow: 'IKLIM', title: 'Dua Musim', layout: 'two-slot',
+          slotA: UMPKit.map.asiaAustralia({ monsoon: 'overview', windProgress: 1, theme }),
+          slotB: UMPKit.compareCards(
+            { icon: 'rain', kicker: 'OKT–MAR', title: 'Musim Hujan', sub: 'Angin basah', tone: 'cold' },
+            { icon: 'sun', kicker: 'APR–SEP', title: 'Musim Kemarau', sub: 'Angin kering', tone: 'warm' }
+          ),
+          footnote: 'Khatulistiwa menjaga suhu hangat sepanjang tahun',
+        });
+        </script></body></html>"""
+
+        def _check(pg, _ws):
+            return pg.evaluate("""() => {
+              const slotB = document.querySelector('.ump-slot-b');
+              const fn = document.querySelector('.ump-footnote');
+              const cards = Array.from(slotB.querySelectorAll('.ump-card'));
+              const maxCardBottom = Math.max(...cards.map(c => c.getBoundingClientRect().bottom));
+              return {
+                nestedInsideSlotB: slotB.contains(fn),
+                slotBBottom: slotB.getBoundingClientRect().bottom,
+                maxCardBottom,
+                fnTop: fn.getBoundingClientRect().top,
+                fnBottom: fn.getBoundingClientRect().bottom,
+              };
+            }""")
+
+        res = self._stage_and_eval_html(html, _check)
+        self.assertFalse(res["nestedInsideSlotB"])
+        self.assertGreaterEqual(res["fnTop"], res["slotBBottom"] - 1.0)
+        self.assertGreaterEqual(res["fnTop"], res["maxCardBottom"] - 1.0)
+        self.assertLessEqual(res["fnBottom"], 1440.0)
+
+    def test_two_slot_does_not_leave_bottom_gap(self):
+        html = """<!doctype html><html><head>
+        <link rel="stylesheet" href="kit/ump-shell.css"><script src="kit/ump-kit.js"></script>
+        </head><body><div class="ump-canvas"></div><script>
+        UMPKit.init('dark-editorial');
+        UMPKit.createScene({
+          id: 's1', active: true, eyebrow: 'DATA', title: 'Dua Slot Seimbang', layout: 'two-slot',
+          slotA: UMPKit.map.indonesia({ showOcean: true, highlight: 'jawa' }),
+          slotB: UMPKit.compareCards(
+            { icon: 'rain', kicker: 'HUJAN', title: 'Basah', sub: 'Angin Asia', tone: 'cold' },
+            { icon: 'sun', kicker: 'KEMARAU', title: 'Kering', sub: 'Angin Australia', tone: 'warm' }
+          ),
+        });
+        </script></body></html>"""
+
+        def _check(pg, _ws):
+            return pg.evaluate("""() => {
+              const slotB = document.querySelector('.ump-slot-b').getBoundingClientRect();
+              const cards = Array.from(document.querySelectorAll('.ump-slot-b .ump-card')).map(c => c.getBoundingClientRect());
+              return {
+                slotBTop: slotB.top,
+                slotBBottom: slotB.bottom,
+                cardsBottom: Math.max(...cards.map(c => c.bottom)),
+              };
+            }""")
+
+        res = self._stage_and_eval_html(html, _check)
+        self.assertGreaterEqual(res["slotBTop"], 1060.0)
+        self.assertGreaterEqual(res["slotBBottom"], 1200.0)
+        self.assertLessEqual(res["slotBBottom"], 1440.0)
+        self.assertGreaterEqual(res["cardsBottom"], 1200.0)
+        self.assertLessEqual(res["cardsBottom"], 1430.0)
+
+    def test_dry_east_callout_does_not_overlap_regions(self):
+        def _run_mode(monsoon_mode):
+            html = f"""<!doctype html><html><head>
+            <link rel="stylesheet" href="kit/ump-shell.css"><script src="kit/ump-kit.js"></script>
+            </head><body><div class="ump-canvas"></div><script>
+            UMPKit.init('flat-vector');
+            const root = document.querySelector('.ump-canvas');
+            root.appendChild(UMPKit.map.asiaAustralia({{ monsoon: '{monsoon_mode}', windProgress: 1 }}));
+            </script></body></html>"""
+
+            def _check(pg, _ws):
+                return pg.evaluate("""() => {
+                  const box = el => {
+                    const r = el.getBoundingClientRect();
+                    return { left: r.left, top: r.top, right: r.right, bottom: r.bottom };
+                  };
+                  const callouts = {};
+                  document.querySelectorAll('[data-callout]').forEach(g => {
+                    const rect = g.querySelector('rect') || g;
+                    callouts[g.getAttribute('data-callout')] = box(rect);
+                  });
+                  const labels = {};
+                  document.querySelectorAll('[data-region-label]').forEach(t => {
+                    labels[t.getAttribute('data-region-label')] = box(t);
+                  });
+                  const ausPoly = box(document.querySelector('[data-region="australia"] path'));
+                  const asiaPoly = box(document.querySelector('[data-region="asia"] path'));
+                  const flowStarts = Array.from(document.querySelectorAll('.ump-flow-band polyline')).map(p => {
+                    const m = (p.getAttribute('points') || '').trim().match(/^([\\d.-]+),([\\d.-]+)/);
+                    return m ? [Number(m[1]), Number(m[2])] : null;
+                  }).filter(Boolean);
+                  const svgRect = document.querySelector('svg').getBoundingClientRect();
+                  const ausAttrRect = ausPoly;
+                  return { callouts, labels, ausPoly, asiaPoly, flowStarts, svgW: svgRect.width, svgH: svgRect.height };
+                }""")
+
+            return self._stage_and_eval_html(html, _check)
+
+        def _overlaps(a, b):
+            return not (a["right"] <= b["left"] or b["right"] <= a["left"] or a["bottom"] <= b["top"] or b["bottom"] <= a["top"])
+
+        dry = _run_mode("dry-east")
+        self.assertIn("dry-high-pressure", dry["callouts"])
+        self.assertIn("dry-season", dry["callouts"])
+        for cid, cbox in dry["callouts"].items():
+            for lid, lbox in dry["labels"].items():
+                self.assertFalse(_overlaps(cbox, lbox), f"{cid} overlapped {lid}: {cbox} vs {lbox}")
+        self.assertFalse(_overlaps(dry["callouts"]["dry-high-pressure"], dry["ausPoly"]))
+        # Dry streams originate inside the Australian continent (viewBox 900x620)
+        self.assertEqual(len(dry["flowStarts"]), 3)
+        for sx, sy in dry["flowStarts"]:
+            self.assertGreaterEqual(sx, 360)
+            self.assertLessEqual(sx, 710)
+            self.assertGreaterEqual(sy, 460)
+            self.assertLessEqual(sy, 540)
+
+        wet = _run_mode("wet-west")
+        self.assertIn("wet-high-pressure", wet["callouts"])
+        self.assertIn("wet-season", wet["callouts"])
+        self.assertIn("wet-low-pressure", wet["callouts"])
+        for cid, cbox in wet["callouts"].items():
+            for lid, lbox in wet["labels"].items():
+                self.assertFalse(_overlaps(cbox, lbox), f"{cid} overlapped {lid}: {cbox} vs {lbox}")
+            self.assertFalse(_overlaps(cbox, wet["ausPoly"]), f"{cid} overlapped ausPoly: {cbox} vs {wet['ausPoly']}")
+
+    def test_camera_rig_hold_requires_change_and_parallax_moves_layers(self):
+        html = """<!doctype html><html><head>
+        <link rel="stylesheet" href="kit/ump-shell.css"><script src="kit/ump-kit.js"></script>
+        </head><body><div class="ump-canvas"></div><script>
+        window.__TEST_RESULTS__ = (() => {
+          const w = UMPKit.createWorld({ style: 'dark-editorial' });
+          const far = w.layer({ id: 'far', depth: 0.25 });
+          const hero = w.layer({ id: 'hero', depth: 1.0 });
+          const fg = w.layer({ id: 'fg', depth: 1.35 });
+
+          const holdErrors = [];
+          for (const bad of [[0, 2], [0, 2, {}], [0, 2, { change: '   ' }], [2, 2, { change: 'equal' }]]) {
+            try {
+              w.camera.hold(...bad);
+              holdErrors.push(false);
+            } catch (_e) {
+              holdErrors.push(true);
+            }
+          }
+
+          w.camera
+            .key(0.0, { x: 540, y: 960, zoom: 1.0, rot: 0 })
+            .hold(0.0, 1.5, { change: 'sunlight rays animate across globe' })
+            .key(3.0, { x: 640, y: 800, zoom: 1.4, rot: 0 })
+            .cut(4.0, { x: 380, y: 680, zoom: 1.8, rot: 0 });
+          const api = w.mountTimeline({ fps: 30, durationFrames: 180 });
+
+          const snaps = {};
+          for (const t of [0.0, 0.75, 1.49, 3.0, 3.99, 4.0]) {
+            api.seek(t);
+            snaps[String(t)] = {
+              cam: w.camera.evaluate(t),
+              farT: far.style.transform,
+              heroT: hero.style.transform,
+              fgT: fg.style.transform,
+            };
+          }
+          return { holdErrors, snaps, holds: w.getHolds() };
+        })();
+        </script></body></html>"""
+
+        res = self._stage_and_eval_html(html, lambda pg, _ws: pg.evaluate("() => window.__TEST_RESULTS__"))
+        self.assertEqual(res["holdErrors"], [True, True, True, True])
+        self.assertEqual(res["holds"], [{"from": 0, "to": 1.5, "change": "sunlight rays animate across globe"}])
+
+        # Hold must lock camera strictly with zero auto-breathing during [0.0, 1.5)
+        self.assertEqual(res["snaps"]["0"]["cam"], res["snaps"]["0.75"]["cam"])
+        self.assertEqual(res["snaps"]["0"]["cam"], res["snaps"]["1.49"]["cam"])
+        self.assertEqual(res["snaps"]["0"]["heroT"], res["snaps"]["1.49"]["heroT"])
+
+        # Parallax depths must produce distinct transforms during camera pan/zoom
+        s3 = res["snaps"]["3"]
+        self.assertNotEqual(s3["farT"], s3["heroT"])
+        self.assertNotEqual(s3["heroT"], s3["fgT"])
+
+        # Cut must hold until t=4.0 and jump cleanly at t=4.0
+        self.assertEqual(res["snaps"]["3.99"]["cam"]["x"], 640)
+        self.assertEqual(res["snaps"]["4"]["cam"], {"x": 380, "y": 680, "zoom": 1.8, "rot": 0})
+
 
 if __name__ == "__main__":
     unittest.main()
+

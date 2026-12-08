@@ -1,6 +1,6 @@
 ---
 name: motion-pipeline
-description: Plan, render, and review portrait motion videos with UMP Safe-Zone Shell, Multi-Style Component Kit, Karaoke, and Soundscape.
+description: Plan, render, and review original portrait motion videos with Living World Camera Rig, 9:16 Safe-Zone Kit, Karaoke, and Soundscape.
 version: 2.3.0
 author: kannnnna9, Hermes Agent
 license: MIT
@@ -13,106 +13,125 @@ metadata:
 
 # Motion Pipeline (UMP v2.3.0)
 
-UMP memproduksi motion video portrait `1080×1920` (30 FPS, maks `duration_frames = 3600` / 120 dtk) sesuai brief dan medium yang diminta. Hermes menjalankan peran **director**, **art director**, **storyboard artist**, **illustrator**, **animator**, **cinematographer**, **sound designer**, **editor**, dan **critic** secara adaptif dalam satu alur. Untuk job baru, **custom HTML** composition (`write_composition`) adalah **default** (scope: **no blender**, **ADR-010** deferred).
+Produksi motion video UMP (`1080×1920`, 30 FPS, maks `duration_frames = 3600` / 120 dtk) mengikuti brief dan medium yang diminta, bukan satu template genre. Hermes menjalankan peran **director**, **art director**, **storyboard artist**, **illustrator**, **animator**, **cinematographer**, **sound designer**, **editor**, dan **critic** secara adaptif dalam satu alur; tidak perlu agent terpisah. Untuk job baru, **custom HTML** composition (`write_composition`) adalah **default** (scope: **no blender**, **ADR-010** deferred). Preset dan pipeline v1 tetap tersedia sebagai opsi kompatibilitas.
 
-## 1. Universal 9:16 Safe-Zone Shell + Component Kit (Wajib untuk Explainer)
+## Pegangan cepat saat menggambar shot
 
-Selalu muat `./kit/ump-shell.css` dan `./kit/ump-kit.js` di komposisi custom 9:16 agar tata letak, tipografi, peta, panah ber-arrowhead, grafik, dan palet otomatis selaras lintas semua 20 style di `styles/registry.json`:
+Untuk momen tersulit, ambil kondisi awal dan hasil yang diminta langsung dari brief pengguna. Jika konsep awal sudah menampilkan hasil itu terlalu cepat, kembalikan subjek atau benda ke posisi awalnya sebelum menyusun shot. Isi tiga baris pendek di *shot/action plan* yang sudah ada.
 
-- **5 Zona Layar Terkunci (`1080×1920`):**
-  1. **Top safe (`y: 0–140`)**: kosong / badge konteks kecil + nomor bab (`ump-top-bar`).
-  2. **Header (`y: 140–396`, `.ump-header`)**: badge + judul maksimal 2 baris (`clamp(42px, 5vw, 56px)`) + subjudul opsional.
-  3. **Main Visual Stage (`y: 400–1420`, `.ump-stage.two-slot`)**: **WAJIB pakai layout 2-slot vertikal** pada adegan explainer agar separuh bawah tidak melompong (`50%+` kosong) dan visual tidak menabrak subtitle:
-     - **Slot A (`height: 660px`, `y: 400–1060`)**: visual utama (peta, diagram sains, chart, adegan hero).
-     - **Slot B (`height: 340px`, `y: 1080–1420`)**: kartu perbandingan, stepper 3 langkah, KPI callout, atau takeaway terstruktur (`compareCards`, `stepper`, `statCard`).
-     - Untuk adegan grafis penuh tanpa kartu bawah, gunakan `.ump-stage.split-vertical` atau `.ump-stage.full-stage` sambil tetap menyebarkan konten sampai `y ≈ 1380`.
-  4. **Subtitle Safe Zone (`y: 1440–1720`, `.ump-subtitle-guard`)**: **DILARANG menaruh elemen penting di zona ini.** Overlay karaoke menempati `bottom: 230px` (`~y: 1480–1690`).
-  5. **Bottom safe (`y: 1720–1920`)**: margin bawah OS player.
+- **Aksi.** “Awalnya ___, lalu ___ bergerak terhadap ___, akhirnya ___.” Bandingkan apa yang terlihat di frame awal dan akhir. Jika tokoh meraih benda, sketsakan kedua pose tubuh utuh sebelum memilih crop. Bila benda di luar jangkauan, majukan tubuh sampai tangan bisa menyentuhnya. Untuk momen hening, perubahan bisa sekecil arah tatapan.
+- **Kamera.** “Penonton perlu melihat/merasakan ___, jadi dari posisi ___ mereka bisa melihat ___.” Pilih menggunakan petunjuk di bawah. Sebutkan bagian gambar yang akan membawa informasi itu.
+- **Ilustrasi.** “Gaya ___ akan terlihat dari ___ dan ___.” Pilih dua ciri yang bisa ditunjuk pada subjek di layar ponsel, misalnya tepi sapuan dan warna kertas. Bawa ciri yang sama ke pose berikutnya.
 
-- **Primitif `window.UMPKit` (`kit/ump-kit.js`):**
-  - `UMPKit.init(styleId, opts)` — memasang tema `[data-ump-style="<id>"]`, `.ump-backdrop`, `.ump-zone-top`, `.ump-zone-subtitle`, `.ump-zone-bottom` (dan mengembalikan `theme`).
-  - `UMPKit.createScene({ id, active, eyebrow, title, titleHtml, layout: 'two-slot', slotA, slotB, footnote })` — membuat `.ump-scene` (`title` text aman; `titleHtml` bila pakai `<span class="hl">`) dan mengembalikan `{ root, header, eyebrow, title, stage, slotA, slotB }`.
-  - `UMPKit.createTimeline({ fps: 30, durationFrames, scenes })` — setiap scene `{ el, start, end, onSeek({ t, localProgress, frame, anchor }) }` deterministik (tanpa `Date.now()` / `Math.random()`).
-  - **Peta & Sains (mengembalikan SVG node):** `UMPKit.map.indonesia(opts)`, `UMPKit.map.asiaAustralia(opts)`, `UMPKit.map.world(opts)`, `UMPKit.science.earthTilt(opts)` — siluet tajam, khatulistiwa, dan panah angin/callout ber-bounds aman.
-  - **Panah & Konektor:** `UMPKit.curvedArrow({ from, to, bend, color, label, progress, headSize })`, `UMPKit.flowBand({ streams, progress, phase, dots })`, `UMPKit.calloutPin({ x, y, dx, dy, label, sub, tone })`.
-  - **Ikon, Kartu & Chart:** `UMPKit.icon(name, opts)` (26 ikon), `UMPKit.badge(text, opts)`, `UMPKit.statCard(opts)`, `UMPKit.compareCards(leftObj, rightObj)`, `UMPKit.stepper(items, activeIndex)`, `UMPKit.barChart(opts)`, `UMPKit.donutChart(opts)`, `UMPKit.thermometer(opts)`.
-  - **Semantik Warna Baku (`theme.semantic`):** **DINGIN / basah / tekanan tinggi (`H`)** memakai `cold` (biru/teal `#2B2BFF` / `#00E5FF`); **PANAS / kering / tekanan rendah (`L`)** memakai `warm` (merah/oranye `#FF5A4E` / `#FF7A45`). Jangan pernah membalik warna panas/dingin!
+Lihat hasil render awal, saat perubahan, dan sesudahnya pada ukuran ponsel. Telusuri dengan mata dari tubuh ke tangan hingga benda yang digerakkan. Apakah tumpuannya terlihat? Jika jalur itu hilang di balik latar atau dua bidang sewarna, pindahkan lapisan penghalang, ubah siluet, atau perkuat kontras pada garis temu. Untuk sebuah pengungkapan, tunjuk detail yang membuktikan apa yang baru diketahui dari sudut akhir. Jika ciri gaya hilang saat gambar diperkecil, benahi garis, bentuk, atau sapuan pada subjek. Render ulang bagian yang gagal dan periksa frame yang sama.
 
-## 2. Karaoke Theme-Aware & Batas Durasi 120s
+## Standar Penyutradaraan
 
-- Gunakan `subtitle_mode: "web"`, `subtitle_effect: "karaoke"` pada `write_composition`. Worker otomatis memilihkan tema frosted pill dari `style_id` (Montserrat + Inter/DejaVu fallback, `pill_bg`, `pill_blur`, `active_scale: 1.1`, `pause_bridge_ms: 220` untuk menjaga pill tetap stabil pada jeda antarfrasa singkat).
-- Opsional kirim `karaoke_style` (override tervalidasi atas tema `style_id`) di payload `write_composition`. Jangan menggambar speech subtitle kedua di HTML saat subtitle aktif (`draws_speech_text: false`).
-- `duration_frames` maksimal `3600` (120 detik @ 30 FPS).
+Ambil peran sutradara dari brief pengguna. Pilih sendiri POV, framing, aksi, ekspresi, gerak kamera, dan ritme. Hormati batas yang ditetapkan pengguna dan langsung lanjutkan dengan keputusan artistikmu dalam ruang yang diberikan brief.
 
-## 3. Audio Design Offline (`synthesize_bgm`, `synthesize_sfx`, `audio_mix`)
+Di *shot/action plan* internal, pakai satu pertanyaan untuk tiap momen penting. **Apa yang berubah bagi penonton di sini, dan apa yang membuat perubahan itu terbaca?**
 
-- **VO lokal:** `synthesize_voice` (Piper offline) atau `import_audio` (`UMP AUDIO <job_id> <rev> <track_id> <kind>`).
-- **Auto BGM lembut (`synthesize_bgm`):** panggil `ump_job` `{action: "synthesize_bgm", job_id, rev, track_id: "bgm", duration_ms, style_id}` (mood otomatis dipilih sesuai `style_id`, atau set `mood`: `calm-explainer`, `editorial-warm`, `tech-pulse`, `upbeat-pop`, `cinematic-subtle`).
-- **SFX Transisi (`synthesize_sfx`):** panggil `ump_job` `{action: "synthesize_sfx", job_id, rev, track_id: "sfx", duration_ms, sfx_cues: [{at_ms: 4800, kind: "whoosh"}, {at_ms: 9200, kind: "pop"}]}` (`whoosh`, `pop`, `chime`, `tick`, `thud`, maks 64 cue dalam satu track agar efisien).
-- **Auto-ducking & Loudness (`audio_mix`):** tambahkan `"audio_mix": {"normalize": true, "target_lufs": -14.0, "true_peak_db": -1.5, "duck_bgm_db": -10.0}` di `write_composition` agar BGM mengecil otomatis saat VO berbicara dan volume akhir memenuhi standar mobile (-14 LUFS).
+**Gerbang wajib setiap beat:** Setiap beat di shot plan wajib menyebut verb kamera (`cut`, `move`, atau `hold`). `hold(from, to, { change })` **hanya sah kalau ada yang benar-benar berubah di dalam frame** (mis. sinar matahari memanjang, arus angin mengalir, angka bertumbuh). Jeda statis tak dijelaskan `> 3` detik di check static-seconds ditolak (`pending_review`).
 
-## 4. Few-Shot Contoh Komposisi (`UMPKit` + `write_composition`)
+1. **Atur apa yang penonton tahu.** Tentukan apa yang perlu mereka lihat, pahami, atau rasakan. Pilih POV, jarak, dan sudut berdasarkan informasi yang ingin kamu tunjukkan, tahan, atau ungkap pada momen itu.
+2. **Sutradarai aksi di dalam frame.** Arahkan perhatian lewat tatapan, pose, ekspresi, aksi, dan reaksi. Dalam adegan yang juga menjelaskan sesuatu, perlihatkan kejadian atau akibatnya, lalu gunakan narasi atau label untuk memberi makna bila perlu.
+3. **Pilih kamera sesuai fungsi.** Gunakan petunjuk berikut saat satu pilihan terasa sulit. Pertahankan framing selama perubahan di dalamnya masih melayani momen.
+
+   | Yang perlu dialami penonton | Pilihan kamera yang bisa dicoba | Yang harus terbaca |
+   | --- | --- | --- |
+   | Mengerti cara dua benda berinteraksi | Cari sudut yang memperlihatkan keduanya. Dekatkan kamera jika titik kontak hilang di layar kecil. | Benda yang bergerak, tumpuan, dan saat keduanya bertemu. |
+   | Menemukan sesuatu bersama tokoh | Tunjukkan pemicu tatapan, lalu ungkap yang dilihat lewat cut atau perubahan sudut. Jika isi semula tersembunyi, cari sudut yang memperlihatkan bagian dalam. | Bandingkan dua kemungkinan dalam cerita. Detail apa di frame ini yang membuat penonton tahu mana yang terjadi? |
+   | Mengikuti arah dan jarak | Ikuti subjek melewati penanda ruang. Pakai parallax bila lapisan dekat dan jauh membantu. | Posisi subjek berubah terhadap penanda itu. |
+   | Merasakan ragu, takut, atau lega | Pilih jarak yang memperlihatkan gestur lalu tahan selama reaksi berkembang. | Perubahan pada mata, postur, atau napas. |
+
+4. **Jaga kontinuitas ruang dan bentuk.** Bandingkan frame terakhir sebelum cut dan frame pertama sesudahnya. Lacak arah tatapan, lintasan, orientasi benda, dan ukurannya terhadap acuan di kedalaman yang sama, misalnya telapak yang memegangnya. Saat kamera mendekat, keduanya ikut membesar. Pada ukuran ponsel, periksa apakah tumpang tindih mengubah arti aksi. Jika ujung bambu terlihat masuk ke mulut padahal tokoh memegangnya, geser tangan atau sudut pandang hingga genggamannya terbaca.
+5. **Periksa dampaknya di preview.** Cari perubahan yang bisa ditunjuk pada aksi, informasi, atau emosi. Kalau beberapa momen terasa sama, cari penyebabnya dan revisi satu pilihan yang paling berpengaruh pada aksi, POV, framing, atau durasi shot.
+
+Misalnya, saat Nara melihat kunang-kunang berkedip, tahan cukup lama agar penonton menangkap jedanya. Ungkap kedipan balasan dari bagian lain frame, lalu beri waktu untuk melihat perubahan ekspresi Nara. Jeda dan reaksi membuat hubungan kedua kedipan terbaca sebelum narasi menamainya.
+
+### Jaga aksi dari brief sampai ke layar
+
+Jika brief meminta aksi yang menentukan makna adegan, catat satu kalimat di *shot/action plan* sebelum menulis naskah. Sebutkan siapa melakukan apa, apa yang bergerak terhadap apa, dan perubahan yang perlu terlihat. Misalnya, “Berang-berang mengangkat kerang dengan kedua kaki depan, lalu memukulkannya ke batu yang bertumpu di dada hingga cangkang retak.” Saat menulis atau merevisi VO, cocokkan maknanya dengan kalimat itu sebelum merekam suara. Gaya dan pilihan shot tetap mengikuti brief.
+
+Dalam studi pose, telusuri benda yang sama sebelum, saat, dan sesudah aksi. Untuk pengambilan kerang, perlihatkan peralihan dari pasir ke genggaman. Untuk pukulan, pertahankan genggaman sepanjang ayunan dan gunakan saat kerang menyentuh batu sebagai acuan bunyi ketuk dan awal retak. Bila cerita menghendaki akibat yang tertunda, tampilkan petunjuk yang menghubungkannya dengan penyebab.
+
+Misalnya, Ayu menggeser bilah bambu agar bayangan belalang mengecil. Dalam satu kemungkinan shot, lampu, tangan dan kelir terlihat dari samping. Siku Ayu membuka dan bahunya maju. Telapak dan kedua ujung bilah berpindah bersama, belalang mendekati kelir, lalu bayangannya mengecil. Saat memeriksa render, bandingkan posisi genggaman, kedua ujung bilah, dan bayangan di awal, tengah, dan akhir gerakan.
+
+Di preview, lihat momen itu tanpa suara pada ukuran ponsel. **Apa yang benar-benar bergerak dan apa akibatnya?** Untuk adegan bersuara, putar kembali dengan audio pada kecepatan normal untuk memeriksa waktu aksi, bunyi, dan VO yang dipakai. Catat aksi dari brief di `intent`, kejadian yang terlihat di `actual`, dan waktu buktinya di `time_ms`. Jika kaki mengetuk sementara kerang tetap diam di atas batu, beri observasi `fail` dan perbaiki gerak kerangnya. Bila gambar sudah tepat tetapi narasi menukar aksi, perbaiki naskah dan VO. Bila bukti untuk menilai aksi belum tersedia, gunakan `pending_review`.
+
+## Prinsip kreatif
+
+- Pertahankan **hard requirements** dan **locks** dari operator: isi, rasio, durasi, teks, aset, tone, audio, dan batas penggunaan. Jangan menukar atau melemahkannya diam-diam.
+- Tentukan apa yang harus menjadi focal point, apa yang berubah, dan apa makna perubahan visualnya. Pilih framing, staging, kamera, pencahayaan, material, ritme, transisi, dan hold yang melayani intent.
+- Rancang primary motion, secondary motion, dan ambient motion sebagai hierarki perhatian bila relevan. Gunakan anticipation, easing, follow-through, dan continuity untuk memperjelas aksi—bukan untuk mengejar motion score.
+- Hard cut, montage, satu dunia kontinu, minimalisme, stillness, typography, anime-inspired artwork, atau visual eksperimental sama-sama sah bila sesuai brief. Anti-PPT adalah alat diagnosis kontekstual, bukan larangan terhadap gaya tertentu.
+- Tentukan defaults yang tidak mengubah makna brief. Tanyakan satu hal hanya bila jawabannya mengubah output secara material; tawarkan beberapa konsep hanya bila pilihan kreatif memang penting.
+
+## Panduan ilustrasi
+
+Gunakan gaya ilustrasi yang dipilih pengguna, baik nama preset, deskripsi bebas seperti “cat air dengan garis tinta tipis”, maupun gambar yang ditunjuk sebagai acuan gaya. Bawa ciri yang diminta ke adegan yang dicakupnya dan pertahankan saat merevisi pose atau kamera. Jika pengguna meminta opsi, tawarkan beberapa gaya untuk dipilih. Jika pengguna menyerahkan pilihan atau brief tidak menyebut gaya, pilih sendiri gaya yang mendukung cerita dan lanjutkan.
+
+Bangun proporsi dan siluet di dalam gaya tersebut. **Dari sudut kamera ini, bagian mana yang membuat subjek dikenali dan aksinya masuk akal?**
+
+Terjemahkan nama gaya ke keputusan menggambar. Untuk **cat air dengan tinta tipis**, misalnya, biarkan warna kertas tampak di sela sapuan bulu, kumpulkan pigmen di sebagian tepi, dan putuskan garis tinta di sisi yang kena cahaya. Untuk **guntingan kertas dua warna**, bentuk tokoh dari siluet potongan yang bertumpuk dan pakai warna kedua untuk memisahkan tangan dari benda yang dipegang. Pilih ciri lain bila pengguna memberi acuan yang lebih spesifik. Uji pada tokoh atau benda utama dari frame aktual.
+
+1. **Bangun bentuk sebelum merinci.** Sketsakan massa utama, ukuran relatif, dan tempat bagian-bagiannya bertemu. Pilih ciri yang harus bertahan saat subjek berputar. Kepala besar atau kaki pendek bisa menjadi ciri desain. Pertahankan perbandingan itu saat pose berubah, dengan memperhitungkan perspektif.
+2. **Buka rujukan sesuai subjek.** Gunakan [anatomi manusia dan hewan](references/anatomi.md) untuk pose dan tumpuan, [benda dan kendaraan](references/benda-kendaraan.md) untuk fungsi dan sambungan, serta [tempat dan lingkungan](references/tempat-lingkungan.md) untuk skala, perspektif, dan pantulan. Gabungkan rujukan ketika subjek bersentuhan, misalnya tangan dengan setang. Jika bentuk asli belum kamu pahami, pelajari referensi visual tepercaya untuk bagian atau sudut itu. Jika referensi sulit diperoleh, sederhanakan detail sambil mempertahankan ciri subjek, aksi, dan framing yang ditentukan brief.
+3. **Uji bagian tersulit di komposisi.** Pilih pose yang paling mudah keliru. Lihat hasilnya pada ukuran ponsel dari kamera shot tersebut. Telusuri sambungan atau titik kontak yang menentukan aksi. Saat subjek bergerak, bandingkan dengan frame sebelum dan sesudahnya. Jika tangan terlepas dari pegangan atau dua bentuk menyatu, benahi pose, proporsi, atau urutan bagian yang saling menutupi, lalu lihat lagi frame yang sama sebelum menambah detail.
+
+**Coba baca gambarnya tanpa membocorkan brief.** Saat menguji pose tersulit, kirim frame utuh dari render ke vision dengan pertanyaan singkat, “Siapa atau apa yang tampak? Apa yang sedang terjadi? Bentuk atau bagian mana yang membuatmu berpikir begitu?” Bandingkan jawabannya dengan brief sesudahnya.
+
+Jika benda terbaca keliru, cari ciri pembeda yang hilang. Misalnya ember terbaca sebagai gelas pada tali. Periksa dulu ujung talinya di gambar. Jika terlihat langsung menempel pada bibir wadah, gambar gagang melengkung yang bertumpu di kedua sisi ember. Jika tangan terlihat melayang, telusuri lengannya dari bahu sampai genggaman dan perbaiki garis atau tumpang tindih di tempat sambungannya hilang. Pertahankan gaya pilihan pengguna, render ulang, lalu uji waktu yang sama dengan pertanyaan netral tadi.
+
+### Saat vision timeout
+
+Jika `vision_analyze` gagal membaca contact sheet atau gambar besar, ambil **satu frame utuh** pada waktu pose tersulit dari MP4 preview revisi itu. Perkecil ke ukuran ponsel (misalnya lebar 360 piksel untuk video vertikal), simpan sebagai JPEG, lalu coba sekali dengan pertanyaan di atas. Pertahankan konteks tubuh, benda, dan lingkungan di dalam frame.
+
+- **Frame terbaca.** Catat waktu dan ciri yang benar-benar terlihat. Bila salah bentuknya terlihat, catat `fail`, perbaiki sendiri, lalu periksa hasil render ulang. Untuk menilai pergerakan, lanjutkan dengan frame sebelum dan sesudahnya serta playback 1× untuk tempo. Satu pose hanya memberi bukti tentang saat itu.
+- **Frame juga timeout.** Pertahankan temuan yang sudah punya bukti dan tandai pemeriksaan yang belum terjawab `pending_review`. Sampaikan apa yang masih terbuka, misalnya “Preview sudah dirender. Pemeriksaan gambar timeout, jadi bentuk tangan saat menarik tali belum terverifikasi.” Lanjutkan review ketika gambar bisa dibaca.
+
+## Living World, Camera Rig, Kit 9:16 & Audio (v2.3.0)
+
+Hindari mengubah explainer menjadi tumpukan slide kotak putih (`.ump-stage-frame`). Untuk storytelling & explainer kontinu, bangun **satu dunia visual full-bleed (`1080×1920`)** memakai [`UMPKit.createWorld`](references/camera-rig.md) dan primitif tema 20-style di [`references/kit-9x16.md`](references/kit-9x16.md).
+
+- **Camera Rig & Parallax (`references/camera-rig.md`):** `UMPKit.createWorld({ style })` -> `world.atmosphere('space'|'tropical'|'rain'|'dry')`, `world.layer({ id, depth })`, `world.camera.{key, cut, hold}` (eksplisit tanpa auto-breathing), `world.beat({ start, end, onSeek })`, `world.mountTimeline({ fps: 30, durationFrames })`.
+- **Safe-Zone & Primitif SVG (`references/kit-9x16.md`):** Zona aman `y: 0–140` (top), `y: 152–1380` (dunia/stage), **larang taruh konten di `y >= 1440`** (zona subtitle & kontrol bottom). Primitif `map.{indonesia, asiaAustralia, world}` & `science.earthTilt` mendukung `frameless: true` dan `fit: 'cover'|'contain'`; `theme.semantic.cold` (biru/teal = dingin/basah/H) vs `warm` (merah/oranye = panas/kering/L) terkunci; `createScene` tetap ada untuk beat kartu berstruktur (`header: false`, `frameless: true`).
+- **Karaoke & Audio Offline:** Gunakan `subtitle_mode: "web"`, `subtitle_effect: "karaoke"`, `draws_speech_text: false` (opsional `karaoke_style`), maks `duration_frames = 3600`. Audio offline memakai `synthesize_bgm`, `synthesize_sfx` (maks 64 cue), dan `"audio_mix": {"normalize": true, "target_lufs": -14.0, "true_peak_db": -1.5, "duck_bgm_db": -10.0}`.
 
 ```html
 <!doctype html><html lang="id"><head><meta charset="utf-8">
 <link rel="stylesheet" href="kit/ump-shell.css"><script src="kit/ump-kit.js"></script></head><body>
 <div class="ump-canvas"></div><script>
-const theme = UMPKit.init('flat-vector');
-const sc = UMPKit.createScene({
-  id: 's1', active: true, eyebrow: 'IKLIM INDONESIA', titleHtml: 'Satu Iklim, <span class="hl">Dua Musim</span>', layout: 'two-slot',
-  slotB: UMPKit.compareCards(
-    { icon: 'rain', kicker: 'OKT–MAR', title: 'Musim Hujan', sub: 'Angin basah dari Benua Asia.', tone: 'cold' },
-    { icon: 'sun', kicker: 'APR–SEP', title: 'Musim Kemarau', sub: 'Angin kering dari Australia.', tone: 'warm' }
-  ),
-  footnote: 'Posisi khatulistiwa menjaga suhu hangat sepanjang tahun'
-});
-function drawMap(prog) {
-  sc.slotA.replaceChildren(UMPKit.map.asiaAustralia({ monsoon: 'wet-west', windProgress: prog, theme }));
-}
-drawMap(0);
-UMPKit.createTimeline({ fps: 30, durationFrames: 300, scenes: [{ el: sc.root, start: 0, end: 10, onSeek: ({ localProgress }) => drawMap(localProgress) }] });
+const w = UMPKit.createWorld({ style: 'flat-vector' });
+const bg = w.atmosphere('space');
+const hero = w.layer({ id: 'hero', depth: 1.0 });
+w.camera.key(0, { x: 540, y: 800, zoom: 1.0 }).hold(0, 2.2, { change: 'sinar dan kemiringan bumi animasi masuk' })
+  .cut(2.5, { x: 540, y: 780, zoom: 1.15 }).hold(2.5, 6.0, { change: 'angin muson menggambar panah ke Nusantara' });
+w.beat({ start: 0, end: 2.5, onSeek: ({ localProgress }) => { bg.style.opacity = '1'; hero.replaceChildren(UMPKit.science.earthTilt({ progress: localProgress, fit: 'cover' })); } });
+w.beat({ start: 2.5, end: 6.0, onSeek: ({ localProgress, t }) => { hero.replaceChildren(UMPKit.map.asiaAustralia({ monsoon: 'wet-west', windProgress: localProgress, phase: t * 0.6, frameless: true })); } });
+w.mountTimeline({ fps: 30, durationFrames: 180 });
 </script></body></html>
 ```
 
-```json
-{
-  "width": 1080, "height": 1920, "fps": 30, "duration_frames": 300,
-  "style_id": "flat-vector", "audio_enabled": true, "subtitles_enabled": true,
-  "subtitle_mode": "web", "subtitle_effect": "karaoke", "draws_speech_text": false,
-  "audio_tracks": [
-    {"track_id": "voice", "blob_ref": "<16-char>", "kind": "voice", "offset_ms": 0, "trim_start_ms": 0, "trim_end_ms": 9800, "gain_db": 0, "fade_in_ms": 0, "fade_out_ms": 80},
-    {"track_id": "bgm", "blob_ref": "<16-char>", "kind": "music", "offset_ms": 0, "trim_start_ms": 0, "trim_end_ms": 10000, "gain_db": -14, "fade_in_ms": 300, "fade_out_ms": 600}
-  ],
-  "audio_mix": {"normalize": true, "target_lufs": -14.0, "true_peak_db": -1.5, "lra": 11.0, "duck_bgm_db": -10.0}
-}
-```
+**Checklist QA Visual 4-Poin (sebelum render final):**
+1. **Zero Subtitle Collision:** Tak ada teks, kaki peta, atau tepi kartu masuk ke `y >= 1440`.
+2. **Full-Bleed & Frame 0 Non-Blank:** Frame 0 langsung menampilkan subjek utama penuh (`opacity: 1`); hindari kotak putih slide dan paruh bawah melompong.
+3. **Geometry, Arrowheads & Semantik Warna:** Kontur kepulauan tajam, setiap panah ber-arrowhead searah gerak, dingin (`cold`) vs panas (`warm`) konsisten dan tidak tumpang tindih label.
+4. **No Unexplained Static Hold & Karaoke Legible:** Tidak ada jeda statis tak dijelaskan `> 3s`; pill karaoke terbaca kontras.
 
-## 5. Checklist QA Visual 4-Poin (Sebelum Render Final)
+## Memilih Komponen Pipeline, Job Modes, Aset & Verification
 
-Periksa minimal 3–4 keyframe render (awal, puncak visual, transisi, akhir) di ukuran layar ponsel:
-1. **Zero Subtitle Collision:** Pastikan tak ada label, kaki peta, atau tepi kartu masuk ke zona subtitle (`y >= 1440`).
-2. **2-Slot Vertical Balance:** Slot A (`400–1060`) dan Slot B (`1080–1420`) keduanya terisi seimbang; tidak boleh ada >35% ruang kosong melompong di paruh bawah panggung.
-3. **Geometry, Arrowheads & Color Semantics:** Peta memiliki kontur kepulauan tajam (bukan oval polos), setiap panah aliran memiliki ujung arrowhead searah gerak, dan indikator dingin (`H`/hujan) vs panas (`L`/kemarau) memakai palet konsisten.
-4. **Karaoke Pill Legibility:** Latar frosted pill berkontras tinggi terhadap background scene, kata aktif terbaca jelas tanpa terpotong di margin kiri/kanan.
-
-## 6. Alur Pipeline, Mode, Aset & Aturan
-
-- **Komponen Opsional & Prinsip:** Jangan memaksakan tahap yang tak diminta brief. **Tanpa riset** untuk materi non-faktual (jangan mengarang sumber); **tanpa VO** maka skip TTS/ASR/subtitle; **tanpa subtitle** maka lewati sidecar subtitle; **storyboard** opsional bila membantu uji shot/continuity. Hormati locks & hak cipta.
-- **Job Modes & Approval:**
-  - `autonomous`: lanjut otomatis setelah technical & creative review; jangan membuat approval palsu.
-  - `collaborative`: preview menunggu persetujuan operator sebelum final; **directed**: ikuti checkpoint yang dideklarasikan (`preview` default, `checkpoints: []` skip rutin).
-  - Saat menunggu persetujuan, tampilkan artefak via `ump_artifact` (berdasarkan `artifact_id` aktif); revisi source membatalkan approval dan artefak turunan.
-- **Kompatibilitas Pipeline v1 (Legacy):** `STAGE_ORDER` berurutan (`intake` → `brief_approved` → `research_approved` → `style_approved` → `naskah_approved` → `storyboard` → `style_frame` → `preview` → `final_ready`) lewat `set_brief`, `research`, `select_style`, `write_naskah`, dan `import_naskah` hanya untuk job lama / permintaan eksplisit.
-- **Reusable Asset Library (`ump_assets`):**
-  - `create_svg` (SVG statis mandiri; `seed`, `parameters`, `locked` opsional) dan `import_image` (**PNG** / **JPEG** dari path **Telegram image-cache** percakapan aktif; wajib isi `source`, `provenance`, `license` / **lisensi**).
-  - Batas: katalog maks `256` versi / `128 MiB`, satu komposisi maks `40 MiB` ter-pin (`value.assets` hanya `{id, version}` — worker memverifikasi **SHA-256** ke `assets/<id>-v<version>.<ext>`). Versi **immutable**; `locked: true` menolak bytes berbeda dengan error **ASSET_LOCKED**.
-- **Sandbox, Audio M3 & Rujukan Selektif:** Worker berjalan di **sandbox** tanpa **network** dan kredensial. Audio M3 memakai WhisperX/faster-whisper lokal tanpa cloud TTS tanpa opt-in. Untuk detail internal M1–M4 lihat `docs/motion-pipeline-internals.md`, gunakan **referensi selektif** di `skills/motion-pipeline/references/` (`anatomi.md`, `benda-kendaraan.md`, `tempat-lingkungan.md`), serta `styles/<id>/STYLE.md` bila memakai style tertentu.
+- **Komponen Opsional & Job Modes:** Jangan memaksakan tahap yang tak diminta brief (**tanpa riset** untuk materi non-faktual; **tanpa VO** maka skip TTS/ASR/subtitle; **tanpa subtitle** maka skip sidecar). `autonomous` lanjut otomatis setelah review teknis/kreatif; `collaborative` menunggu persetujuan operator; `directed` mengikuti checkpoint terdaftar (`preview` default, `checkpoints: []` skip rutin). Tampilkan artefak via `ump_artifact` sesuai `artifact_id` aktif; revisi source membatalkan approval dan artefak turunan.
+- **Kompatibilitas v1 (`STAGE_ORDER`):** Urutan tahapan legacy `intake` → `brief_approved` → `research_approved` → `style_approved` → `naskah_approved` → `storyboard` → `style_frame` → `preview` → `final_ready` melalui `set_brief`, `research`, `select_style`, `write_naskah`, dan `import_naskah`.
+- **Reusable Asset Library (`ump_assets`):** `create_svg` (mandiri; opsional `seed`, `parameters`, `locked`) dan `import_image` (**PNG** / **JPEG** dari **Telegram image-cache** aktif; wajib `source`, `provenance`, `license` / **lisensi**). Batas: maks `256` versi / `128 MiB`, komposisi maks `40 MiB` ter-pin (`value.assets`: `{id, version}` diverifikasi **SHA-256** ke `assets/<id>-v<version>.<ext>`). Versi **immutable**; `locked: true` menolak bytes berbeda dengan **ASSET_LOCKED**.
+- **Sandbox, Audio M3 & Rujukan:** Worker berjalan di **sandbox** tanpa **network**/kredensial; audio M3 memakai WhisperX/faster-whisper lokal tanpa cloud TTS tanpa opt-in. Rujuk `docs/motion-pipeline-internals.md` (detail M1–M4), gunakan **referensi selektif** di `skills/motion-pipeline/references/` (`anatomi.md`, `benda-kendaraan.md`, `tempat-lingkungan.md`, `camera-rig.md`, `kit-9x16.md`), serta `styles/<id>/STYLE.md`.
 
 ## Verification
 
 Sebelum menyatakan job selesai:
-1. Periksa ulang `ump_job get`: pastikan status `finished`, `revision` sesuai, dan output preview/final, source bundle, serta web player mengarah ke **artifact IDs** terdaftar pada run directory yang sama.
+1. Periksa ulang `ump_job get`: status `finished`, `revision` cocok, dan preview/final/source/web mengarah ke **artifact IDs** terdaftar pada run directory yang sama.
 2. Buka `source.zip`: pastikan hanya source/kit/aset intended yang terbundel, lalu verifikasi hash di `manifest.json`.
-3. Jalankan `ffprobe` dan full decode MP4 lewat terminal (cocokkan dimensi `1080×1920`, FPS `30`, durasi, codec H.264/AAC, audio/subtitle flags).
-4. Putar MP4 pada **normal speed** (1×), tinjau **contact sheet** serta keyframe full-res dengan checklist QA 4-poin di atas; jika ada review yang belum terjawab, tandai **pending** (bukan lulus).
+3. Jalankan `ffprobe` dan full decode MP4 lewat terminal (`1080×1920`, 30 FPS, durasi, H.264/AAC, audio/subtitle flags).
+4. Putar MP4 pada **normal speed** (1×), tinjau **contact sheet** serta keyframe full-res dengan QA 4-poin; yang belum terjawab tandai **pending** (bukan lulus).
 5. Kirim MP4 aktual di Telegram dengan satu baris `MEDIA:<absolute-path>`.
+

@@ -1915,6 +1915,21 @@ def _document(store, run, directory):
     return output
 
 
+def _render_timeout_seconds(duration_frames: int | float | None = None) -> float:
+    """Scale render deadline for 60-120s compositions while honoring test patches."""
+    base = float(RUN_TIMEOUT)
+    if base < 900.0 or duration_frames is None:
+        return base
+    try:
+        frames = int(duration_frames)
+    except (TypeError, ValueError):
+        return base
+    if frames <= 1800:
+        return base
+    import math
+    return max(base, float(math.ceil(600.0 + 0.17 * frames)))
+
+
 def _run_budget_check(store, directory, workload, projection, report, phase, started_monotonic):
     phase_projection = projection['phases'].get(phase, projection['phases']['initial'])
     try:
@@ -1935,7 +1950,20 @@ def _run_budget_check(store, directory, workload, projection, report, phase, sta
     check = {'phase': phase, 'sample': sample, 'budget': budget}
     report['budget_checks'].append(check)
     report['latest_probe'] = sample
-    report['budget'] = budget
+    prev_budget = report.get('budget')
+    if budget['decision'] == 'allow' and isinstance(prev_budget, dict):
+        effective_budget = dict(budget)
+        effective_budget['projected_bytes'] = max(
+            int(budget.get('projected_bytes') or 0),
+            int(prev_budget.get('projected_bytes') or 0),
+        )
+        effective_budget['projected_temp_bytes'] = max(
+            int(budget.get('projected_temp_bytes') or 0),
+            int(prev_budget.get('projected_temp_bytes') or 0),
+        )
+    else:
+        effective_budget = budget
+    report['budget'] = effective_budget
     if report['disk_before'] is None:
         report['disk_before'] = _disk_summary(sample)
     report['wall_time_seconds'] = round(time.monotonic() - started_monotonic, 6)
@@ -1957,8 +1985,8 @@ def execute_run(store: JobStore, run_id: str, argv=None):
         if not acquired:
             return store.get_run(run_id)
         (directory / 'started').touch()
-        deadline = time.monotonic() + RUN_TIMEOUT
         render_started = time.monotonic()
+        deadline = render_started + _render_timeout_seconds(None)
         resource_report = None
 
         def command(args, cwd=directory):
@@ -1980,6 +2008,8 @@ def execute_run(store: JobStore, run_id: str, argv=None):
                     custom = isinstance(payload.get('composition'), dict)
                     composition = payload.get('composition') if custom else {}
                     metadata = composition.get('metadata', {}) if isinstance(composition, dict) else {}
+                    duration_frames = metadata.get('duration_frames') if isinstance(metadata, dict) else None
+                    deadline = render_started + _render_timeout_seconds(duration_frames)
                     audio_enabled = isinstance(metadata, dict) and metadata.get('audio_enabled') is True
                     workload = 'custom_render' if custom else 'legacy_render'
                     projection = resources.estimate_render_projection(workload, audio_enabled=audio_enabled)

@@ -686,6 +686,11 @@ html, body {
   gap: 20px;
 }
 
+.ump-scene.ump-no-header .ump-zone-stage {
+  top: 152px;
+  height: 1268px;
+}
+
 .ump-slot-a,
 .ump-slot-b {
   position: relative;
@@ -700,12 +705,18 @@ html, body {
 }
 
 .ump-zone-stage[data-layout="two-slot"] .ump-slot-b {
-  flex: 0 0 340px;
-  height: 340px;
+  flex: 1 1 auto;
+  min-height: 0;
+  max-height: 340px;
   display: flex;
   flex-direction: column;
   justify-content: center;
   gap: 14px;
+}
+
+.ump-zone-stage[data-layout="two-slot"] > .ump-footnote {
+  flex: 0 0 auto;
+  margin-top: -6px;
 }
 
 .ump-zone-stage[data-layout="split-vertical"] {
@@ -723,6 +734,10 @@ html, body {
   flex: 1 1 auto;
   height: 1020px;
   border-radius: var(--ump-radius);
+}
+
+.ump-scene.ump-no-header .ump-zone-stage[data-layout="full-stage"] .ump-slot-a {
+  height: 1268px;
 }
 
 .ump-zone-stage[data-layout="full-stage"] .ump-slot-b {
@@ -787,6 +802,16 @@ html, body {
   box-shadow: var(--ump-shadow);
   backdrop-filter: var(--ump-card-backdrop);
   -webkit-backdrop-filter: var(--ump-card-backdrop);
+  position: relative;
+  overflow: hidden;
+}
+
+.ump-stage-frameless {
+  width: 100%;
+  height: 100%;
+  background: transparent;
+  border: none;
+  box-shadow: none;
   position: relative;
   overflow: hidden;
 }
@@ -957,3 +982,65 @@ html, body {
   border-left: none;
   border-top: none;
 }
+
+/* ===== Full-Bleed Camera World & Parallax Layers ===== */
+
+.ump-world {
+  position: absolute;
+  inset: 0;
+  width: 1080px;
+  height: 1920px;
+  overflow: hidden;
+  z-index: 10;
+  transform-origin: 540px 960px;
+}
+
+.ump-layer {
+  position: absolute;
+  inset: 0;
+  width: 1080px;
+  height: 1920px;
+  transform-origin: 540px 960px;
+  will-change: transform, opacity;
+  pointer-events: none;
+}
+
+.ump-screen-layer {
+  position: absolute;
+  inset: 0;
+  width: 1080px;
+  height: 1920px;
+  z-index: 25;
+  pointer-events: none;
+}
+
+.ump-atmo-space {
+  background:
+    radial-gradient(circle at 50% 34%, rgba(56, 189, 248, 0.22) 0%, transparent 46%),
+    radial-gradient(circle at 22% 18%, rgba(129, 140, 248, 0.18) 0%, transparent 38%),
+    radial-gradient(circle at 78% 72%, rgba(251, 191, 36, 0.14) 0%, transparent 42%),
+    linear-gradient(180deg, rgba(11, 18, 36, 0.90) 0%, rgba(17, 26, 48, 0.84) 55%, rgba(10, 16, 32, 0.92) 100%);
+}
+
+.ump-atmo-tropical {
+  background:
+    radial-gradient(circle at 50% 26%, color-mix(in srgb, var(--ump-accent) 22%, transparent) 0%, transparent 56%),
+    radial-gradient(circle at 18% 76%, rgba(16, 185, 129, 0.18) 0%, transparent 52%),
+    radial-gradient(circle at 84% 68%, rgba(14, 165, 233, 0.16) 0%, transparent 50%),
+    linear-gradient(180deg, rgba(14, 165, 233, 0.10) 0%, transparent 48%, rgba(16, 185, 129, 0.12) 100%);
+}
+
+.ump-atmo-rain {
+  background:
+    radial-gradient(circle at 30% 20%, rgba(59, 130, 246, 0.24) 0%, transparent 52%),
+    radial-gradient(circle at 75% 42%, rgba(6, 182, 212, 0.20) 0%, transparent 54%),
+    linear-gradient(180deg, rgba(30, 64, 175, 0.18) 0%, rgba(14, 116, 144, 0.12) 58%, transparent 100%);
+}
+
+.ump-atmo-dry {
+  background:
+    radial-gradient(circle at 76% 24%, rgba(245, 158, 11, 0.26) 0%, transparent 52%),
+    radial-gradient(circle at 30% 72%, rgba(249, 115, 22, 0.20) 0%, transparent 52%),
+    linear-gradient(180deg, rgba(245, 158, 11, 0.14) 0%, rgba(234, 88, 12, 0.10) 54%, transparent 100%);
+}
+

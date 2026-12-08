@@ -330,6 +330,7 @@
     if (attrs) {
       Object.keys(attrs).forEach(function (k) {
         if (k === 'text') node.textContent = attrs[k];
+        else if (k === 'className') node.setAttribute('class', String(attrs[k]));
         else if (attrs[k] !== undefined && attrs[k] !== null) {
           node.setAttribute(k, String(attrs[k]));
         }
@@ -417,23 +418,31 @@
   function createScene(opts) {
     opts = opts || {};
     var layout = opts.layout || 'two-slot';
+    var hasHeader = opts.header !== false && !!(opts.header === true || opts.eyebrow || opts.title || opts.titleHtml);
     var section = el('section', {
       id: opts.id || undefined,
-      className: 'ump-scene' + (opts.active ? ' is-active' : ''),
+      className: 'ump-scene' + (opts.active ? ' is-active' : '') + (hasHeader ? '' : ' ump-no-header'),
     });
 
-    var header = el('div', { className: 'ump-zone-header' });
-    if (opts.eyebrow) {
-      header.appendChild(el('div', { className: 'ump-eyebrow', text: opts.eyebrow }));
+    var header = null;
+    var titleEl = null;
+    if (hasHeader) {
+      header = el('div', { className: 'ump-zone-header' });
+      if (opts.eyebrow) {
+        header.appendChild(el('div', { className: 'ump-eyebrow', text: opts.eyebrow }));
+      }
+      titleEl = el('h1', { className: 'ump-title' });
+      if (opts.titleHtml) titleEl.innerHTML = opts.titleHtml;
+      else titleEl.textContent = opts.title || '';
+      header.appendChild(titleEl);
+      section.appendChild(header);
     }
-    var titleEl = el('h1', { className: 'ump-title' });
-    if (opts.titleHtml) titleEl.innerHTML = opts.titleHtml;
-    else titleEl.textContent = opts.title || '';
-    header.appendChild(titleEl);
 
     var stage = el('div', { className: 'ump-zone-stage', 'data-layout': layout });
     var slotA = el('div', { className: 'ump-slot-a' });
-    if (opts.slotAFrame !== false) {
+    if (opts.frameless) {
+      slotA.classList.add('ump-stage-frameless');
+    } else if (opts.slotAFrame !== false) {
       slotA.classList.add('ump-stage-frame');
     }
     if (opts.slotA) {
@@ -447,12 +456,12 @@
       if (typeof opts.slotB === 'string') slotB.innerHTML = opts.slotB;
       else slotB.appendChild(opts.slotB);
     }
-    if (opts.footnote) {
-      slotB.appendChild(el('div', { className: 'ump-footnote', text: opts.footnote }));
-    }
     stage.appendChild(slotB);
 
-    section.appendChild(header);
+    if (opts.footnote) {
+      stage.appendChild(el('div', { className: 'ump-footnote', text: opts.footnote }));
+    }
+
     section.appendChild(stage);
 
     var parent = opts.parent || document.querySelector('.ump-canvas');
@@ -461,7 +470,7 @@
     return {
       root: section,
       header: header,
-      eyebrow: header.querySelector('.ump-eyebrow'),
+      eyebrow: header ? header.querySelector('.ump-eyebrow') : null,
       title: titleEl,
       stage: stage,
       slotA: slotA,
@@ -629,7 +638,10 @@
     var rectX = align === 'center' ? bx - bw / 2 : (align === 'right' ? bx - bw : bx);
     var rectY = by - bh / 2;
 
-    var g = svgEl('g', { className: 'ump-callout' });
+    var g = svgEl('g', {
+      'class': 'ump-callout',
+      'data-callout': opts.id || opts.label || '',
+    });
     if (dx !== 0 || dy !== 0) {
       g.appendChild(svgEl('polyline', {
         points: fx(x) + ',' + fx(y) + ' ' + fx(x + dx * 0.45) + ',' + fx(by) + ' ' + fx(bx) + ',' + fx(by),
@@ -940,7 +952,8 @@
     var theme = opts.theme || _activeTheme;
     var land = toneColor(theme, opts.landTone || 'land');
     var stroke = opts.stroke || theme.ground;
-    var fullFrame = !!opts.showOcean;
+    var fullFrame = !!opts.showOcean && !opts.frameless;
+    var preserve = opts.fit === 'cover' ? 'xMidYMid slice' : 'xMidYMid meet';
     var vbW = 640;
     var vbH = fullFrame ? 420 : 240;
     var yShift = fullFrame ? 90 : 0;
@@ -948,7 +961,7 @@
       viewBox: '0 0 ' + vbW + ' ' + vbH,
       width: opts.width || '100%',
       height: opts.height || '100%',
-      preserveAspectRatio: 'xMidYMid meet',
+      preserveAspectRatio: preserve,
       'aria-label': 'Peta Kepulauan Indonesia',
     });
     if (fullFrame) {
@@ -1002,19 +1015,23 @@
     var monsoon = opts.monsoon || 'none'; // 'none' | 'overview' | 'wet-west' | 'dry-east'
     var windProg = opts.windProgress === undefined ? 1 : clamp(opts.windProgress, 0, 1);
     var phase = opts.phase || 0;
+    var preserve = opts.fit === 'cover' ? 'xMidYMid slice' : 'xMidYMid meet';
 
     var svg = svgEl('svg', {
       viewBox: '0 0 900 620',
       width: '100%',
       height: '100%',
+      preserveAspectRatio: preserve,
       'aria-label': 'Peta Asia, Indonesia, dan Australia',
     });
 
     // Ocean frame
-    svg.appendChild(svgEl('rect', {
-      x: 0, y: 0, width: 900, height: 620,
-      fill: theme.semantic.water,
-    }));
+    if (!opts.frameless) {
+      svg.appendChild(svgEl('rect', {
+        x: 0, y: 0, width: 900, height: 620,
+        fill: theme.semantic.water,
+      }));
+    }
 
     // Subtle longitude/latitude grid
     var grid = svgEl('g', { stroke: theme.ink, 'stroke-width': 1, opacity: 0.08 });
@@ -1049,6 +1066,7 @@
       fill: asiaColor, stroke: theme.ground, 'stroke-width': 3, 'stroke-linejoin': 'round',
     }));
     asia.appendChild(svgEl('text', {
+      'data-region-label': 'asia',
       x: 450, y: 68, 'text-anchor': 'middle', 'font-family': theme.fontDisplay,
       'font-weight': 900, 'font-size': 40, 'letter-spacing': '0.06em',
       fill: theme.isDark ? '#FFFFFF' : theme.ground, text: 'BENUA ASIA',
@@ -1070,7 +1088,8 @@
       fill: ausColor, stroke: theme.ground, 'stroke-width': 3,
     }));
     aus.appendChild(svgEl('text', {
-      x: 536, y: 514, 'text-anchor': 'middle', 'font-family': theme.fontDisplay,
+      'data-region-label': 'australia',
+      x: 536, y: monsoon === 'dry-east' ? 540 : 514, 'text-anchor': 'middle', 'font-family': theme.fontDisplay,
       'font-weight': 900, 'font-size': 34, 'letter-spacing': '0.04em',
       fill: '#FFFFFF', text: 'AUSTRALIA',
     }));
@@ -1094,6 +1113,7 @@
     svg.appendChild(indoWrap);
 
     svg.appendChild(svgEl('text', {
+      'data-region-label': 'equator',
       x: 24, y: 298, 'text-anchor': 'start', 'font-family': theme.fontMono,
       'font-weight': 800, 'font-size': 18, fill: theme.semantic.landHighlight,
       text: '0° KHATULISTIWA',
@@ -1122,9 +1142,9 @@
         dotColor: '#FFFFFF',
         theme: theme,
         streams: [
-          { from: [298, 178], control: [296, 260], to: [356, 342] },
+          { from: [334, 184], control: [322, 262], to: [364, 342] },
           { from: [452, 196], control: [462, 268], to: [484, 346] },
-          { from: [594, 190], control: [610, 264], to: [632, 340] },
+          { from: [594, 190], control: [604, 264], to: [618, 340] },
         ],
       }));
       // Rain streaks over Nusantara once wind reaches center
@@ -1142,17 +1162,20 @@
         svg.appendChild(rainG);
       }
       svg.appendChild(calloutPin({
-        x: 168, y: 118, dx: 0, dy: 0, width: 292, height: 62,
+        id: 'wet-high-pressure',
+        x: 162, y: 118, dx: 0, dy: 0, width: 288, height: 60,
         label: 'TEKANAN TINGGI (DINGIN)', sub: 'Angin bawa uap air laut',
         tone: 'cold', theme: theme,
       }));
       svg.appendChild(calloutPin({
-        x: 750, y: 416, dx: 0, dy: 0, width: 256, height: 62,
+        id: 'wet-season',
+        x: 758, y: 210, dx: 0, dy: 0, width: 256, height: 60,
         label: 'MUSIM HUJAN', sub: 'Oktober – Maret',
         tone: 'cold', theme: theme,
       }));
       svg.appendChild(calloutPin({
-        x: 170, y: 506, dx: 0, dy: 0, width: 280, height: 62,
+        id: 'wet-low-pressure',
+        x: 162, y: 540, dx: 0, dy: 0, width: 272, height: 60,
         label: 'TEKANAN RENDAH', sub: 'Menarik angin ke selatan',
         tone: 'warm', theme: theme,
       }));
@@ -1167,18 +1190,20 @@
         dotColor: theme.semantic.sun,
         theme: theme,
         streams: [
-          { from: [410, 445], control: [370, 370], to: [330, 295] },
-          { from: [535, 435], control: [500, 360], to: [475, 290] },
-          { from: [650, 445], control: [635, 365], to: [615, 285] },
+          { from: [435, 500], control: [386, 405], to: [342, 316] },
+          { from: [536, 486], control: [498, 396], to: [462, 306] },
+          { from: [632, 496], control: [612, 400], to: [588, 308] },
         ],
       }));
       svg.appendChild(calloutPin({
-        x: 180, y: 492, dx: 0, dy: 0, width: 296, height: 62,
+        id: 'dry-high-pressure',
+        x: 162, y: 540, dx: 0, dy: 0, width: 288, height: 60,
         label: 'GURUN KERING & PANAS', sub: 'Tekanan tinggi Australia',
         tone: 'warm', theme: theme,
       }));
       svg.appendChild(calloutPin({
-        x: 750, y: 270, dx: 0, dy: 0, width: 256, height: 62,
+        id: 'dry-season',
+        x: 752, y: 210, dx: 0, dy: 0, width: 256, height: 60,
         label: 'MUSIM KEMARAU', sub: 'April – September',
         tone: 'warm', theme: theme,
       }));
@@ -1190,8 +1215,11 @@
   function mapWorld(opts) {
     opts = opts || {};
     var theme = opts.theme || _activeTheme;
-    var svg = svgEl('svg', { viewBox: '0 0 900 480', width: '100%', height: '100%', 'aria-label': 'Peta Dunia' });
-    svg.appendChild(svgEl('rect', { width: 900, height: 480, fill: theme.semantic.water }));
+    var preserve = opts.fit === 'cover' ? 'xMidYMid slice' : 'xMidYMid meet';
+    var svg = svgEl('svg', { viewBox: '0 0 900 480', width: '100%', height: '100%', preserveAspectRatio: preserve, 'aria-label': 'Peta Dunia' });
+    if (!opts.frameless) {
+      svg.appendChild(svgEl('rect', { width: 900, height: 480, fill: theme.semantic.water }));
+    }
     svg.appendChild(svgEl('line', {
       x1: 0, y1: 255, x2: 900, y2: 255, stroke: theme.semantic.landHighlight,
       'stroke-width': 2.5, 'stroke-dasharray': '10 8', opacity: 0.7,
@@ -1223,7 +1251,8 @@
     var theme = opts.theme || _activeTheme;
     var tiltDeg = opts.tiltDeg === undefined ? 23.5 : opts.tiltDeg;
     var prog = opts.progress === undefined ? 1 : clamp(opts.progress, 0, 1);
-    var svg = svgEl('svg', { viewBox: '0 0 900 580', width: '100%', height: '100%', 'aria-label': 'Kemiringan Sumbu Bumi' });
+    var preserve = opts.fit === 'cover' ? 'xMidYMid slice' : 'xMidYMid meet';
+    var svg = svgEl('svg', { viewBox: '0 0 900 580', width: '100%', height: '100%', preserveAspectRatio: preserve, 'aria-label': 'Kemiringan Sumbu Bumi' });
 
     // Sun on the left
     var sunX = 140, sunY = 290;
@@ -1361,7 +1390,8 @@
           var end = sc.end === undefined ? totalS + 1 : sc.end;
           var on = rawT >= start && rawT < end;
           elNode.classList.toggle('is-active', on);
-          var env = on ? sceneEnvelope(rawT, start, end, sc.fadeIn === undefined ? 0.18 : sc.fadeIn, sc.fadeOut === undefined ? 0.18 : sc.fadeOut) : 0;
+          var defaultFadeIn = start <= 0.001 ? 0 : 0.18;
+          var env = on ? sceneEnvelope(rawT, start, end, sc.fadeIn === undefined ? defaultFadeIn : sc.fadeIn, sc.fadeOut === undefined ? 0.18 : sc.fadeOut) : 0;
           elNode.style.opacity = on ? fx(env) : '0';
           elNode.style.visibility = on ? 'visible' : 'hidden';
           if (on && typeof sc.onSeek === 'function') {
@@ -1398,7 +1428,317 @@
       },
     };
     global.UMP = api;
+    try {
+      api.seek(0);
+    } catch (_err) {
+      // Allow deferred scene DOM mutation when caller updates manually afterwards
+    }
     return api;
+  }
+
+  /* ===== Living World & Explicit Camera Rig (No Auto-Animation) ===== */
+
+  function createWorld(opts) {
+    opts = opts || {};
+    var root = opts.root || document.querySelector('.ump-canvas') || document.body;
+    if (opts.style || !root.getAttribute('data-ump-style') || opts.debugZones !== undefined) {
+      init(opts.style || root.getAttribute('data-ump-style') || 'flat-vector', Object.assign({}, opts, { root: root }));
+    }
+
+    var worldEl = el('div', { className: 'ump-world' });
+    var screenLayer = el('div', { className: 'ump-screen-layer' });
+    var subtitleZone = root.querySelector('.ump-zone-subtitle');
+    if (subtitleZone) {
+      root.insertBefore(worldEl, subtitleZone);
+      root.insertBefore(screenLayer, subtitleZone);
+    } else {
+      root.appendChild(worldEl);
+      root.appendChild(screenLayer);
+    }
+
+    var atmoHost = el('div', {
+      className: 'ump-layer',
+      'data-layer-id': '_atmosphere',
+      'data-depth': '0',
+      style: { zIndex: '0' },
+    });
+    worldEl.appendChild(atmoHost);
+
+    var layers = [];
+    var beats = [];
+    var rawEvents = [];
+    var holds = [];
+    var seq = 0;
+    var compiled = null;
+    var DEFAULT_POSE = { x: 540, y: 960, zoom: 1, rot: 0 };
+
+    function clonePose(p) {
+      return { x: p.x, y: p.y, zoom: p.zoom, rot: p.rot };
+    }
+
+    function mergePose(base, patch) {
+      patch = patch || {};
+      return {
+        x: patch.x === undefined ? base.x : Number(patch.x),
+        y: patch.y === undefined ? base.y : Number(patch.y),
+        zoom: patch.zoom === undefined ? base.zoom : Number(patch.zoom),
+        rot: patch.rot === undefined ? base.rot : Number(patch.rot),
+      };
+    }
+
+    function resolveEase(easeSpec) {
+      if (typeof easeSpec === 'function') return easeSpec;
+      if (easeSpec === 'linear') return function (u) { return clamp(u, 0, 1); };
+      if (easeSpec === 'easeOutCubic') return easeOutCubic;
+      if (easeSpec === 'easeOutBack') return easeOutBack;
+      return easeInOutCubic;
+    }
+
+    function evalLinearEvents(evs, t) {
+      if (!evs.length) return clonePose(DEFAULT_POSE);
+      if (t <= evs[0].at) return clonePose(evs[0].pose);
+      var lastIdx = evs.length - 1;
+      if (t >= evs[lastIdx].at) return clonePose(evs[lastIdx].pose);
+      var idx = 0;
+      while (idx + 1 < evs.length && evs[idx + 1].at <= t) {
+        idx += 1;
+      }
+      var curr = evs[idx];
+      var next = evs[idx + 1];
+      if (!next || next.kind === 'cut' || next.at <= curr.at) {
+        return clonePose(curr.pose);
+      }
+      var ep = resolveEase(next.ease)(invLerp(curr.at, next.at, t));
+      return {
+        x: lerp(curr.pose.x, next.pose.x, ep),
+        y: lerp(curr.pose.y, next.pose.y, ep),
+        zoom: lerp(curr.pose.zoom, next.pose.zoom, ep),
+        rot: lerp(curr.pose.rot, next.pose.rot, ep),
+      };
+    }
+
+    function compileCamera() {
+      var sortedRaw = rawEvents.slice().sort(function (a, b) {
+        return (a.at - b.at) || (a.seq - b.seq);
+      });
+      var resolved = [];
+      var prevPose = clonePose(DEFAULT_POSE);
+      sortedRaw.forEach(function (ev) {
+        var pose = mergePose(prevPose, ev.posePatch);
+        resolved.push({
+          at: ev.at,
+          kind: ev.kind,
+          rank: ev.kind === 'cut' ? 2 : 1,
+          seq: ev.seq,
+          pose: pose,
+          ease: ev.ease,
+        });
+        prevPose = pose;
+      });
+      if (!resolved.length) {
+        resolved.push({ at: 0, kind: 'cut', rank: 2, seq: 0, pose: clonePose(DEFAULT_POSE), ease: 'linear' });
+      }
+      var sortedHolds = holds.slice().sort(function (a, b) {
+        return a.from - b.from;
+      });
+      var combined = resolved.slice();
+      sortedHolds.forEach(function (h) {
+        var holdPose = h.posePatch
+          ? mergePose(evalLinearEvents(resolved, h.from), h.posePatch)
+          : evalLinearEvents(resolved, h.from);
+        var hasCutAtStart = resolved.some(function (ev) {
+          return ev.kind === 'cut' && Math.abs(ev.at - h.from) < 1e-6;
+        });
+        combined = combined.filter(function (ev) {
+          return !(ev.kind === 'key' && ev.at > h.from + 1e-6 && ev.at < h.to - 1e-6);
+        });
+        combined.push({
+          at: h.from,
+          kind: hasCutAtStart ? 'cut' : 'key',
+          rank: hasCutAtStart ? 2 : 1,
+          seq: 1000000 + combined.length,
+          pose: clonePose(holdPose),
+          ease: 'linear',
+        });
+        combined.push({
+          at: h.to,
+          kind: 'hold_end',
+          rank: 0,
+          seq: 1000000 + combined.length + 1,
+          pose: clonePose(holdPose),
+          ease: 'linear',
+        });
+      });
+      combined.sort(function (a, b) {
+        return (a.at - b.at) || (a.rank - b.rank) || (a.seq - b.seq);
+      });
+      compiled = combined;
+      return compiled;
+    }
+
+    var camera = {
+      key: function (at, pose, kOpts) {
+        rawEvents.push({
+          seq: seq++,
+          at: Number(at || 0),
+          kind: 'key',
+          posePatch: pose || {},
+          ease: (kOpts && kOpts.ease) || 'easeInOutCubic',
+        });
+        compiled = null;
+        return camera;
+      },
+      cut: function (at, pose) {
+        rawEvents.push({
+          seq: seq++,
+          at: Number(at || 0),
+          kind: 'cut',
+          posePatch: pose || {},
+          ease: 'linear',
+        });
+        compiled = null;
+        return camera;
+      },
+      hold: function (from, to, meta) {
+        if (typeof from !== 'number' || typeof to !== 'number' || isNaN(from) || isNaN(to) || to <= from) {
+          throw new Error('UMP camera.hold(from, to, { change }) requires numeric to > from');
+        }
+        if (!meta || typeof meta !== 'object' || typeof meta.change !== 'string' || !meta.change.trim()) {
+          throw new Error('UMP camera.hold requires non-empty { change: "..." } describing what changes inside the frame');
+        }
+        holds.push({
+          from: from,
+          to: to,
+          change: meta.change.trim(),
+          posePatch: meta.pose || null,
+        });
+        compiled = null;
+        return camera;
+      },
+      evaluate: function (t) {
+        var evs = compiled || compileCamera();
+        return evalLinearEvents(evs, Number(t || 0));
+      },
+      getShots: function () {
+        return {
+          keys: rawEvents.map(function (ev) {
+            return { at: ev.at, kind: ev.kind, pose: ev.posePatch, ease: ev.ease };
+          }),
+          holds: holds.map(function (h) {
+            return { from: h.from, to: h.to, change: h.change };
+          }),
+        };
+      },
+    };
+
+    function applyCamera(cam) {
+      layers.forEach(function (ly) {
+        var dx = (540 - cam.x) * ly.depth;
+        var dy = (960 - cam.y) * ly.depth;
+        var sc = Math.max(0.1, 1 + (cam.zoom - 1) * ly.depth);
+        var rot = cam.rot * ly.depth;
+        ly.el.style.transform =
+          'scale(' + fx(sc) + ') rotate(' + fx(rot) + 'deg) translate(' + fx(dx) + 'px,' + fx(dy) + 'px)';
+      });
+    }
+
+    var world = {
+      root: root,
+      worldEl: worldEl,
+      screenLayer: screenLayer,
+      camera: camera,
+      atmosphere: function (kind, aOpts) {
+        aOpts = aOpts || {};
+        if (aOpts.replace) {
+          atmoHost.innerHTML = '';
+        }
+        var node = el('div', {
+          id: aOpts.id || undefined,
+          className: 'ump-layer ump-atmo-' + String(kind || 'tropical') + (aOpts.className ? ' ' + aOpts.className : ''),
+          style: Object.assign({
+            zIndex: String(aOpts.zIndex === undefined ? 0 : aOpts.zIndex),
+            opacity: aOpts.opacity === undefined ? '1' : String(aOpts.opacity),
+          }, aOpts.style || {}),
+        });
+        atmoHost.appendChild(node);
+        return node;
+      },
+      layer: function (lOpts) {
+        lOpts = lOpts || {};
+        var depth = lOpts.depth === undefined ? 1 : Number(lOpts.depth);
+        var zIndex = lOpts.zIndex !== undefined ? lOpts.zIndex : (10 + layers.length);
+        var id = lOpts.id || ('layer-' + layers.length);
+        var node = el('div', {
+          id: lOpts.id || undefined,
+          className: 'ump-layer' + (lOpts.className ? ' ' + lOpts.className : ''),
+          'data-layer-id': id,
+          'data-depth': String(depth),
+          style: Object.assign({ zIndex: String(zIndex) }, lOpts.style || {}),
+        });
+        worldEl.appendChild(node);
+        layers.push({ id: id, depth: depth, el: node });
+        return node;
+      },
+      beat: function (bOpts) {
+        bOpts = bOpts || {};
+        var rec = {
+          start: bOpts.start === undefined ? 0 : Number(bOpts.start),
+          end: bOpts.end === undefined ? 1e9 : Number(bOpts.end),
+          el: bOpts.el || null,
+          fadeIn: bOpts.fadeIn,
+          fadeOut: bOpts.fadeOut,
+          onSeek: bOpts.onSeek || null,
+        };
+        beats.push(rec);
+        return rec;
+      },
+      getHolds: function () {
+        return camera.getShots().holds;
+      },
+      mountTimeline: function (tConfig) {
+        tConfig = tConfig || {};
+        var userOnSeek = tConfig.onSeek;
+        var tlConfig = Object.assign({}, tConfig, {
+          onSeek: function (ctx) {
+            var cam = camera.evaluate(ctx.t);
+            applyCamera(cam);
+            beats.forEach(function (b) {
+              var on = ctx.rawT >= b.start && ctx.rawT < b.end;
+              if (b.el) {
+                b.el.classList.toggle('is-active', on);
+                var defaultFi = b.start <= 0.001 ? 0 : 0.18;
+                var env = on ? sceneEnvelope(ctx.rawT, b.start, b.end, b.fadeIn === undefined ? defaultFi : b.fadeIn, b.fadeOut === undefined ? 0.18 : b.fadeOut) : 0;
+                b.el.style.opacity = on ? fx(env) : '0';
+                b.el.style.visibility = on ? 'visible' : 'hidden';
+              }
+              if (on && typeof b.onSeek === 'function') {
+                b.onSeek({
+                  t: ctx.t,
+                  rawT: ctx.rawT,
+                  localT: Math.max(0, ctx.t - b.start),
+                  localProgress: invLerp(b.start, b.end, ctx.t),
+                  frame: ctx.frame,
+                  progress: ctx.progress,
+                  anchors: ctx.anchors,
+                  anchor: ctx.anchor,
+                  camera: cam,
+                  theme: ctx.theme,
+                });
+              }
+            });
+            if (typeof userOnSeek === 'function') {
+              userOnSeek(Object.assign({}, ctx, { camera: cam }));
+            }
+          },
+        });
+        var api = createTimeline(tlConfig);
+        api.world = world;
+        api.getHolds = world.getHolds;
+        api.seek(0);
+        return api;
+      },
+    };
+    return world;
   }
 
   global.UMPKit = {
@@ -1408,6 +1748,7 @@
     getTheme: getTheme,
     init: init,
     createScene: createScene,
+    createWorld: createWorld,
     icon: icon,
     badge: badge,
     statCard: statCard,
@@ -1444,3 +1785,4 @@
     createTimeline: createTimeline,
   };
 })(window);
+
