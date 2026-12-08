@@ -400,19 +400,47 @@ class SubagentOpsiATests(unittest.TestCase):
                 self.assertFalse(blind_res["ok"])
                 self.assertEqual(blind_res["error"]["code"], "CRITIC_VISION_UNAVAILABLE")
 
-                # 2. Disguised non-vision observation despite vision_mode='multimodal_pixels' must ALSO fail
-                disguised = dict(blind_report)
-                disguised["vision_mode"] = "multimodal_pixels"
-                disguised["frame_observations"] = [
-                    {"frame": "sheet.png", "visual_evidence": "Inferred based on filename sheet.png without pixels."},
-                    {"frame": "frame_01.png", "visual_evidence": "/tmp/critic/frame_01.png"},
+                # 2. Disguised non-vision / path-only observations despite vision_mode='multimodal_pixels' must fail
+                for bad_pair in (
+                    (
+                        "Inferred based on filename sheet.png without pixels.",
+                        "/tmp/critic/frame_01.png",
+                    ),
+                    (
+                        "file: /home/agentuser/.hermes/x/sheet.png",
+                        '{"path": "/home/agentuser/.hermes/y.png"}',
+                    ),
+                    (
+                        "Image file: ~/.hermes/critic/frame_01.png",
+                        "See attached /home/user/sheet.png",
+                    ),
+                ):
+                    disguised = dict(blind_report)
+                    disguised["vision_mode"] = "multimodal_pixels"
+                    disguised["frame_observations"] = [
+                        {"frame": "/home/agentuser/.hermes/a.png", "visual_evidence": bad_pair[0]},
+                        {"frame": "~/.hermes/y.png", "visual_evidence": bad_pair[1]},
+                    ]
+                    with self.subTest(bad_pair=bad_pair):
+                        disguised_res = json.loads(tools.dispatch("ump_job", {
+                            "action": "evaluate_critic_report",
+                            "payload": {"job_id": job_id, "rev": rev1, "artifact_id": art_id, "report": disguised},
+                        }))
+                        self.assertFalse(disguised_res["ok"])
+                        self.assertEqual(disguised_res["error"]["code"], "CRITIC_VISION_UNAVAILABLE")
+
+                # Genuine description that ALSO cites a path must still pass the vision guard
+                desc_with_path = dict(blind_report)
+                desc_with_path["vision_mode"] = "multimodal_pixels"
+                desc_with_path["frame_observations"] = [
+                    {"frame": "sheet.png", "visual_evidence": "In /tmp/sheet.png the bright orange wave crest overlaps the top chapter badge text."},
+                    {"frame": "frame_01.png", "visual_evidence": "Frame /tmp/f1.png clearly shows white grid bars without subtitle clipping."},
                 ]
-                disguised_res = json.loads(tools.dispatch("ump_job", {
+                desc_path_res = json.loads(tools.dispatch("ump_job", {
                     "action": "evaluate_critic_report",
-                    "payload": {"job_id": job_id, "rev": rev1, "artifact_id": art_id, "report": disguised},
+                    "payload": {"job_id": job_id, "rev": rev1, "artifact_id": art_id, "report": desc_with_path, "revision_round": 0},
                 }))
-                self.assertFalse(disguised_res["ok"])
-                self.assertEqual(disguised_res["error"]["code"], "CRITIC_VISION_UNAVAILABLE")
+                self.assertTrue(desc_path_res["ok"], desc_path_res)
 
                 # 3. Critic emitting HTML/code must be blocked
                 code_report = {

@@ -415,9 +415,23 @@ class WorkerV230ProjectionAndDurationTests(unittest.TestCase):
             composition.validate_composition({**base, 'duration_frames': 3601})
         self.assertEqual(exc_info.exception.code, 'DURATION_LIMIT_EXCEEDED')
 
+        import time
+        from ump_core import sandbox
+
+        self.assertEqual(worker.RUN_TIMEOUT, 1500)
+        self.assertEqual(sandbox.MAX_RUNTIME_S, 1500)
+        self.assertEqual(sandbox.ASR_MAX_RUNTIME_S, 900)
+        self.assertEqual(worker._render_timeout_seconds(None), 1500.0)
         self.assertEqual(worker._render_timeout_seconds(1800), 900.0)
         self.assertEqual(worker._render_timeout_seconds(1801), 1051.0)
+        self.assertEqual(worker._render_timeout_seconds(2400), 1200.0)
         self.assertEqual(worker._render_timeout_seconds(3600), 1500.0)
+        self.assertGreater(worker._remaining_seconds(time.monotonic() + 1450.0), 1400.0)
+        self.assertEqual(sandbox._positive_timeout(1500), 1500)
+        with self.assertRaises(DomainError) as asr_exc:
+            sandbox._positive_timeout(901, max_runtime=sandbox.ASR_MAX_RUNTIME_S)
+        self.assertEqual(asr_exc.exception.code, 'INVALID_PAYLOAD')
         with patch.object(worker, 'RUN_TIMEOUT', 0.2):
             self.assertEqual(worker._render_timeout_seconds(3600), 0.2)
+            self.assertEqual(worker._render_timeout_seconds(None), 0.2)
 

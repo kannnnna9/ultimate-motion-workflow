@@ -28,7 +28,8 @@ WORKSPACE_ROOT = WORKSPACE_PARENT / str(os.getuid())
 ASR_USER_HOME = Path(pwd.getpwuid(os.getuid()).pw_dir)
 ASR_RUNTIME_ROOT = ASR_USER_HOME / ".local" / "share" / "ump-v2" / "asr-runtime"
 ASR_MODEL_ROOT = ASR_USER_HOME / ".cache" / "ump-v2" / "whisperx"
-MAX_RUNTIME_S = 900
+MAX_RUNTIME_S = 1500
+ASR_MAX_RUNTIME_S = 900
 _MEMORY_MAX = "2G"
 _TASKS_MAX = "64"
 CPU_QUOTA = "200%"
@@ -339,9 +340,9 @@ def _normalize_command(argv: Sequence[str], *, runtime_root: Path | None = None)
     return command
 
 
-def _positive_timeout(timeout_s: float) -> int:
-    if not isinstance(timeout_s, (int, float)) or not math.isfinite(timeout_s) or timeout_s <= 0 or timeout_s > MAX_RUNTIME_S:
-        raise DomainError("INVALID_PAYLOAD", f"timeout must be between 0 and {MAX_RUNTIME_S} seconds")
+def _positive_timeout(timeout_s: float, *, max_runtime: float = MAX_RUNTIME_S) -> int:
+    if not isinstance(timeout_s, (int, float)) or not math.isfinite(timeout_s) or timeout_s <= 0 or timeout_s > max_runtime:
+        raise DomainError("INVALID_PAYLOAD", f"timeout must be between 0 and {max_runtime} seconds")
     return max(1, math.ceil(timeout_s))
 
 
@@ -454,8 +455,9 @@ def start_asr_isolated(
     workspace: str | os.PathLike[str],
     runtime_root: str | os.PathLike[str],
     model_root: str | os.PathLike[str],
-    timeout_s: float = MAX_RUNTIME_S,
+    timeout_s: float = ASR_MAX_RUNTIME_S,
 ) -> tuple[subprocess.Popen[bytes], str]:
+    _positive_timeout(timeout_s, max_runtime=ASR_MAX_RUNTIME_S)
     roots = _safe_asr_roots(runtime_root, model_root)
     return start_isolated(
         argv,

@@ -86,7 +86,8 @@ def fixture_dir(name: str, root: Path | None = None) -> Path:
 
 
 START_GRACE = 20
-RUN_TIMEOUT = 900
+BASE_RUN_TIMEOUT = 900
+RUN_TIMEOUT = 1500
 DOCS = {'brief': 'brief.json', 'research': 'research.json', 'naskah': 'naskah.json',
         'style_decision': 'style-decision.json'}
 MEDIA = {'style_frame': 'style-frame.png', 'preview': 'preview.mp4', 'final': 'final.mp4', **DOCS}
@@ -709,12 +710,13 @@ def _run_alignment(workspace, audio_path, transcript_path, *, audio_sha256, dura
         str(python), str(runner), '--audio', str(audio_path), '--transcript-json', str(transcript_path),
         '--language', 'id', '--provider', provider,
     ]
+    asr_timeout = min(float(sandbox.ASR_MAX_RUNTIME_S), _remaining_seconds(deadline))
     process, unit = sandbox.start_asr_isolated(
         command, workspace=workspace, runtime_root=runtime_root, model_root=model_root,
-        timeout_s=_remaining_seconds(deadline),
+        timeout_s=asr_timeout,
     )
     try:
-        status = sandbox.wait_isolated(process, unit, timeout_s=_remaining_seconds(deadline))
+        status = sandbox.wait_isolated(process, unit, timeout_s=asr_timeout)
         stdout, stderr = process.communicate(timeout=10)
     except subprocess.TimeoutExpired as exc:
         raise DomainError('RENDER_TIMEOUT', 'ASR process did not close after its sandbox exited') from exc
@@ -1917,17 +1919,18 @@ def _document(store, run, directory):
 
 def _render_timeout_seconds(duration_frames: int | float | None = None) -> float:
     """Scale render deadline for 60-120s compositions while honoring test patches."""
-    base = float(RUN_TIMEOUT)
-    if base < 900.0 or duration_frames is None:
-        return base
+    ceiling = float(RUN_TIMEOUT)
+    base = float(BASE_RUN_TIMEOUT)
+    if ceiling < base or duration_frames is None:
+        return ceiling
     try:
         frames = int(duration_frames)
     except (TypeError, ValueError):
-        return base
+        return ceiling
     if frames <= 1800:
-        return base
+        return min(ceiling, base)
     import math
-    return max(base, float(math.ceil(600.0 + 0.25 * frames)))
+    return min(ceiling, max(base, float(math.ceil(600.0 + 0.25 * frames))))
 
 
 def _run_budget_check(store, directory, workload, projection, report, phase, started_monotonic):

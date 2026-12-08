@@ -80,6 +80,63 @@ _BLIND_VISION_RE = re.compile(
     r")",
     re.IGNORECASE,
 )
+_EMBEDDED_PATH_RE = re.compile(
+    r"(?:file://)?(?:~|[A-Za-z]:)?(?:[/\\][A-Za-z0-9_.@+-]+)+(?:\.[A-Za-z0-9]{1,8})?"
+    r"|\b[A-Za-z0-9_.-]+\.(?:png|jpe?g|webp|gif|bmp|mp4|json|html)\b",
+    re.IGNORECASE,
+)
+_PATH_WRAPPER_WORDS = frozenset({
+    "path",
+    "file",
+    "filepath",
+    "filename",
+    "image",
+    "img",
+    "frame",
+    "uri",
+    "url",
+    "src",
+    "ref",
+    "attachment",
+    "attached",
+    "sheet",
+    "keyframe",
+    "see",
+    "at",
+    "in",
+    "on",
+    "of",
+    "the",
+    "and",
+    "png",
+    "jpg",
+    "jpeg",
+    "webp",
+})
+
+
+def _is_path_only_or_blind_evidence(evidence: Any) -> bool:
+    if not isinstance(evidence, str):
+        return True
+    text = evidence.strip()
+    if len(text) < 20:
+        return True
+    if _BARE_IMAGE_PATH_RE.fullmatch(text) or _BLIND_VISION_RE.search(text):
+        return True
+    has_path = bool(_EMBEDDED_PATH_RE.search(text))
+    is_json_like = text.startswith(("{", "["))
+    stripped = _EMBEDDED_PATH_RE.sub(" ", text)
+    desc_words = [
+        word
+        for word in re.findall(r"[A-Za-z]{2,}", stripped)
+        if word.lower() not in _PATH_WRAPPER_WORDS
+    ]
+    desc_text = " ".join(desc_words)
+    if len(desc_words) < 4:
+        return True
+    if (has_path or is_json_like) and len(desc_text) < 25:
+        return True
+    return False
 _FORBIDDEN_CODE_KEYS = frozenset({"html", "code", "patch", "diff", "script", "js", "css"})
 _AUDIO_TRACK_REF_KEYS = (
     "track_id",
@@ -1450,15 +1507,10 @@ def evaluate_critic_report(
         evidence = obs["visual_evidence"]
         if not isinstance(frame_lbl, str) or not frame_lbl.strip():
             raise DomainError("INVALID_CRITIC_REPORT", f"frame_observations[{idx}].frame must be non-empty")
-        if (
-            not isinstance(evidence, str)
-            or len(evidence.strip()) < 20
-            or _BARE_IMAGE_PATH_RE.fullmatch(evidence.strip())
-            or _BLIND_VISION_RE.search(evidence)
-        ):
+        if _is_path_only_or_blind_evidence(evidence):
             raise DomainError(
                 "CRITIC_VISION_UNAVAILABLE",
-                f"frame_observations[{idx}] indicates path-hint / non-vision fallback instead of pixel inspection.",
+                f"frame_observations[{idx}] indicates path-hint / path-only / non-vision fallback instead of pixel inspection.",
             )
         normalized_obs.append({"frame": frame_lbl.strip(), "visual_evidence": evidence.strip()})
 
