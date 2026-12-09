@@ -16,7 +16,7 @@ Perubahan yang terlihat oleh pengguna dicatat di sini mengikuti [Keep a Changelo
 
 ### Changed
 
-- **Batas Durasi Custom Composition (`3600` Frame / 120 Detik):** Menaikkan `MAX_DURATION_FRAMES` dari `1800` ke `3600` di `ump_core/composition.py` dan `scripts/record_custom.mjs`, menyatukan `worker.RUN_TIMEOUT` dan `sandbox.MAX_RUNTIME_S` ke **`1500`** dtk (penskalaan `_render_timeout_seconds`: `900.0` dtk pada `<= 1800` frame, `1051.0` dtk pada `1801` frame, `1200.0` dtk pada `2400` frame, dan `1500.0` dtk pada `3600` frame / fallback `None` = `1500.0`, diekspos sebagai `timeout_seconds` di `resources.json`) sambil menjaga `sandbox.ASR_MAX_RUNTIME_S` tetap `900` dtk.
+- **Batas Durasi Custom Composition (`3600` Frame / 120 Detik):** Menaikkan `MAX_DURATION_FRAMES` dari `1800` ke `3600` di `ump_core/composition.py` dan `scripts/record_custom.mjs` (didukung dengan syarat **satu render pada satu waktu** agar headroom timeout terjaga), menyatukan `worker.RUN_TIMEOUT` dan `sandbox.MAX_RUNTIME_S` ke **`1500`** dtk (penskalaan `_render_timeout_seconds`: `900.0` dtk pada `<= 1800` frame, `1051.0` dtk pada `1801` frame, `1200.0` dtk pada `2400` frame, dan `1500.0` dtk pada `3600` frame / fallback `None` = `1500.0`, diekspos sebagai `timeout_seconds` di `resources.json`) sambil menjaga `sandbox.ASR_MAX_RUNTIME_S` tetap `900` dtk.
 - **Pemulihan & Perampingan `skills/motion-pipeline/SKILL.md` (`<= 26 KB`):** Memulihkan penuh panduan penyutradaraan v2.2.6 (tabel keputusan kamera, aksi brief-ke-layar, prinsip kreatif, panduan ilustrasi, rujukan `anatomi`/`benda-kendaraan`/`tempat-lingkungan`, dan penanganan vision timeout) bersama gerbang wajib verb shot (`cut`/`move`/`hold`) serta contoh ringkas Camera Rig.
 
 ### Fixed
