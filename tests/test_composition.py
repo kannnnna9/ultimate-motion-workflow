@@ -97,8 +97,17 @@ class CompositionValidationTests(unittest.TestCase):
                     validate_composition(payload)
                 self.assertEqual(raised.exception.code, "INVALID_DURATION")
 
-    def test_rejects_duration_over_sixty_seconds(self):
-        payload = {**VALID, "duration_frames": 1801}
+    def test_accepts_up_to_two_minutes_and_rejects_over_120s(self):
+        for frames in (1801, 3600):
+            with self.subTest(frames=frames):
+                normalized = validate_composition({**VALID, "duration_frames": frames})
+                self.assertEqual(normalized["duration_frames"], frames)
+        track = {**AUDIO_TRACK, "offset_ms": 119_999}
+        long_audio = validate_composition({
+            **VALID, "duration_frames": 3600, "audio_enabled": True, "audio_tracks": [track],
+        })
+        self.assertEqual(long_audio["audio_tracks"][0]["offset_ms"], 119_999)
+        payload = {**VALID, "duration_frames": 3601}
         with self.assertRaises(DomainError) as raised:
             validate_composition(payload)
         self.assertEqual(raised.exception.code, "DURATION_LIMIT_EXCEEDED")
@@ -274,6 +283,47 @@ class CompositionValidationTests(unittest.TestCase):
             with self.subTest(track=track), self.assertRaises(DomainError) as raised:
                 validate_composition({**VALID, "audio_enabled": True, "audio_tracks": [track]})
             self.assertEqual(raised.exception.code, "INVALID_AUDIO_TRACK")
+
+    def test_validates_style_id_karaoke_style_and_audio_mix(self):
+        voice = {**AUDIO_TRACK, "track_id": "voice", "blob_ref": "V" * 16, "kind": "voice"}
+        valid_mix = validate_composition({
+            **VALID,
+            "style_id": "cyber-hud",
+            "audio_enabled": True,
+            "audio_tracks": [voice],
+            "subtitles_enabled": True,
+            "subtitle_mode": "web",
+            "subtitle_effect": "karaoke",
+            "karaoke_style": {"active_color": "#00E5FF", "pause_bridge_ms": 180},
+            "audio_mix": {"normalize": True, "duck_bgm_db": -12.0},
+        })
+        self.assertEqual(valid_mix["style_id"], "cyber-hud")
+        self.assertEqual(valid_mix["karaoke_style"]["font_name"], "JetBrains Mono")
+        self.assertEqual(valid_mix["karaoke_style"]["active_color"], "#00E5FF")
+        self.assertEqual(valid_mix["karaoke_style"]["pause_bridge_ms"], 180)
+        self.assertEqual(valid_mix["audio_mix"], {
+            "normalize": True, "target_lufs": -14.0, "true_peak_db": -1.5, "lra": 11.0, "duck_bgm_db": -12.0,
+        })
+
+        with self.assertRaises(DomainError) as bad_style:
+            validate_composition({**VALID, "style_id": "unknown-style"})
+        self.assertEqual(bad_style.exception.code, "INVALID_STYLE")
+
+        with self.assertRaises(DomainError) as bad_karaoke_mode:
+            validate_composition({**VALID, "karaoke_style": {"active_color": "#FFFFFF"}})
+        self.assertEqual(bad_karaoke_mode.exception.code, "INVALID_COMPOSITION")
+
+        with self.assertRaises(DomainError) as bad_karaoke_css:
+            validate_composition({
+                **VALID, "audio_enabled": True, "audio_tracks": [voice],
+                "subtitles_enabled": True, "subtitle_mode": "web", "subtitle_effect": "karaoke",
+                "karaoke_style": {"pill_bg": "url(https://evil.test)"},
+            })
+        self.assertEqual(bad_karaoke_css.exception.code, "INVALID_KARAOKE_STYLE")
+
+        with self.assertRaises(DomainError) as bad_mix:
+            validate_composition({**VALID, "audio_mix": {"normalize": True}})
+        self.assertEqual(bad_mix.exception.code, "INVALID_COMPOSITION")
 
 
 if __name__ == "__main__":

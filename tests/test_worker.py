@@ -4,6 +4,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import patch
 
 from ump_core import worker
@@ -102,6 +103,48 @@ class WorkerAudioContractTests(unittest.TestCase):
         self.assertIn("adelay=200:all=1", joined)
         self.assertIn("-t 1.000000000", joined)
         self.assertIn("48000", joined)
+
+    def test_mux_filtergraph_applies_audio_mix_sidechain_ducking_and_loudnorm(self):
+        project = {
+            "duration_frames": 90,
+            "fps": 30,
+            "width": 1080,
+            "height": 1920,
+            "audio_mix": {"normalize": True, "target_lufs": -14.0, "true_peak_db": -1.5, "lra": 11.0, "duck_bgm_db": -10.0},
+        }
+        base = {
+            "sample_rate": 32000, "trim_start_ms": 0, "trim_end_ms": 3000,
+            "offset_ms": 0, "gain_db": 0.0, "fade_in_ms": 0, "fade_out_ms": 0,
+        }
+        tracks = [
+            {**base, "track_id": "voice", "kind": "voice"},
+            {**base, "track_id": "bgm", "kind": "music", "gain_db": -14.0},
+        ]
+        argv = worker._build_custom_mux_argv(
+            Path("video.mp4"), [Path("voice.wav"), Path("bgm.wav")], tracks,
+            Path("mix.mp4"), project,
+        )
+        joined = " ".join(argv)
+        self.assertIn("asplit=2[avoice_main][avoice_sc0]", joined)
+        self.assertIn("sidechaincompress=", joined)
+        self.assertIn("loudnorm=I=-14.00:TP=-1.50:LRA=11.00", joined)
+        self.assertIn("alimiter=limit=0.95:level=0", joined)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            v = Path(tmp) / "v.mp4"
+            a1 = Path(tmp) / "a1.wav"
+            a2 = Path(tmp) / "a2.wav"
+            for p in (v, a1, a2):
+                p.write_bytes(b"stub")
+            with patch("ump_core.worker.subprocess.run") as fake_run:
+                fake_run.return_value = SimpleNamespace(returncode=0, stdout="ffmpeg version 6.1\n")
+                key1 = worker._custom_mux_key(v, [a1, a2], tracks, None, project)
+                key2 = worker._custom_mux_key(
+                    v, [a1, a2], tracks, None,
+                    {**project, "audio_mix": {**project["audio_mix"], "duck_bgm_db": -14.0}},
+                )
+        self.assertIsNotNone(key1)
+        self.assertNotEqual(key1, key2)
 
 
 class WorkerTests(unittest.TestCase):
@@ -292,3 +335,103 @@ class WorkerTests(unittest.TestCase):
             worker.prepare_audio(self.root, runner)
         self.assertIn('external', calls[0])
         self.assertFalse((work / 'captions.json').exists())
+
+
+class WorkerV230ProjectionAndDurationTests(unittest.TestCase):
+    def test_projection_is_populated(self):
+        import json
+        from ump_core import resources
+
+        proj = resources.estimate_render_projection('custom_render', audio_enabled=True)
+        self.assertGreater(proj['projected_bytes'], 0)
+        self.assertGreater(proj['projected_temp_bytes'], 0)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            store = JobStore(root)
+            run_dir = root / 'runs' / 'r1'
+            run_dir.mkdir(parents=True)
+            report = {
+                'schema_version': 1,
+                'status': 'running',
+                'workload': 'custom_render',
+                'backend': 'custom',
+                'projection': proj,
+                'budget_checks': [],
+                'budget': None,
+                'disk_before': None,
+                'disk_after': None,
+                'wall_time_seconds': 0.0,
+                'peak_memory_bytes': 0,
+            }
+            fake_sample = {
+                'root_free_bytes': 20 * 1024**3,
+                'data_root_free_bytes': 20 * 1024**3,
+                'data_root_used_bytes': 1 * 1024**3,
+                'temp_free_bytes': 8 * 1024**3,
+                'projected_temp_bytes': 0,
+                'root_device': 1,
+                'data_root_device': 1,
+                'memory_headroom_bytes': 2 * 1024**3,
+                'memory_headroom_complete': True,
+            }
+            with patch.object(resources, 'probe_resources', return_value=dict(fake_sample)):
+                for phase in ('initial', 'custom_capture', 'custom_ready'):
+                    worker._run_budget_check(store, run_dir, 'custom_render', proj, report, phase, 0.0)
+
+            self.assertEqual(report['budget']['decision'], 'allow')
+            self.assertGreater(report['budget']['projected_bytes'], 0)
+            self.assertGreater(report['budget']['projected_temp_bytes'], 0)
+            self.assertEqual(
+                report['latest_probe']['projected_temp_bytes'],
+                report['budget']['projected_temp_bytes'],
+            )
+            self.assertGreater(report['latest_probe']['projected_temp_bytes'], 0)
+            saved = json.loads((run_dir / 'resources.json').read_text(encoding='utf-8'))
+            self.assertGreater(saved['budget']['projected_bytes'], 0)
+            self.assertGreater(saved['budget']['projected_temp_bytes'], 0)
+            self.assertEqual(
+                saved['latest_probe']['projected_temp_bytes'],
+                saved['budget']['projected_temp_bytes'],
+            )
+            self.assertGreater(saved['latest_probe']['projected_temp_bytes'], 0)
+
+    def test_duration_cap_boundary(self):
+        from ump_core import composition
+
+        base = {
+            'html': '<!doctype html><body><p>ok</p></body>',
+            'width': 1080,
+            'height': 1920,
+            'fps': 30,
+            'audio_enabled': False,
+            'subtitles_enabled': False,
+        }
+        for valid_frames in (1800, 1801, 3600):
+            validated = composition.validate_composition({**base, 'duration_frames': valid_frames})
+            self.assertEqual(validated['duration_frames'], valid_frames)
+
+        with self.assertRaises(DomainError) as exc_info:
+            composition.validate_composition({**base, 'duration_frames': 3601})
+        self.assertEqual(exc_info.exception.code, 'DURATION_LIMIT_EXCEEDED')
+
+        import time
+        from ump_core import sandbox
+
+        self.assertEqual(worker.RUN_TIMEOUT, 1500)
+        self.assertEqual(sandbox.MAX_RUNTIME_S, 1500)
+        self.assertEqual(sandbox.ASR_MAX_RUNTIME_S, 900)
+        self.assertEqual(worker._render_timeout_seconds(None), 1500.0)
+        self.assertEqual(worker._render_timeout_seconds(1800), 900.0)
+        self.assertEqual(worker._render_timeout_seconds(1801), 1051.0)
+        self.assertEqual(worker._render_timeout_seconds(2400), 1200.0)
+        self.assertEqual(worker._render_timeout_seconds(3600), 1500.0)
+        self.assertGreater(worker._remaining_seconds(time.monotonic() + 1450.0), 1400.0)
+        self.assertEqual(sandbox._positive_timeout(1500), 1500)
+        with self.assertRaises(DomainError) as asr_exc:
+            sandbox._positive_timeout(901, max_runtime=sandbox.ASR_MAX_RUNTIME_S)
+        self.assertEqual(asr_exc.exception.code, 'INVALID_PAYLOAD')
+        with patch.object(worker, 'RUN_TIMEOUT', 0.2):
+            self.assertEqual(worker._render_timeout_seconds(3600), 0.2)
+            self.assertEqual(worker._render_timeout_seconds(None), 0.2)
+

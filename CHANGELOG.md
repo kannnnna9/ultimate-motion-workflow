@@ -2,6 +2,31 @@
 
 Perubahan yang terlihat oleh pengguna dicatat di sini mengikuti [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) dan [Semantic Versioning](https://semver.org/).
 
+## [2.3.0] - 2026-12-08
+
+### Added
+
+- **Living World & Explicit Camera Rig (`UMPKit.createWorld`):** Menambahkan kanvas full-bleed `1080×1920` bebas kotak PPT dengan lapisan parallax (`world.layer({ id, depth })`), isolasi elemen lintas layer per beat (`world.beatGroup(id)` + `beat({ group })`), atmosfer gradien offline (`tropical`, `ocean`, `sky`, `rain`, `dry`, `space`), serta keyframe kamera eksplisit non-otomatis (`camera.key`, `camera.cut`, `camera.hold(from, to, { change })` yang mewajibkan deklarasi perubahan visual di dalam frame), plus `world.beat` dan `world.mountTimeline`.
+- **Universal 9:16 Safe-Zone Shell & 20-Style Visual Kit (`kit/ump-shell.css`, `kit/ump-kit.js`, `ump_core/kit.py`):** Menambahkan kit tema lengkap untuk seluruh 20 style di `styles/registry.json`, mencakup 5 zona aman portrait (`1080×1920`), slot `.ump-chapter-badge` (`top: 66px`), primitif peta/sains (`map.asiaAustralia`, `map.indonesia`, `map.world`, `science.earthTilt` dengan opsi `frameless` dan `fit`), panah ber-arrowhead geometris (`curvedArrow`, `flowBand`), `calloutPin`, 26 ikon, kartu, chart deterministik, serta guard 4 argumen numerik pada `UMPKit.anim.countTo`.
+- **Theme-Aware Frosted-Pill Karaoke (`ump_core/subtitles.py`, `scripts/record_custom.mjs`):** Overlay karaoke kini menyesuaikan palet masing-masing dari 20 style (`pill_bg`, `pill_blur`, tipografi Montserrat/Inter fallback, highlight aktif `scale(1.1)`, dan `pause_bridge_ms: 220`), dengan dukungan override opsional `karaoke_style`.
+- **Soundscape Offline & Auto-Ducking (`ump_core/soundscape.py`, `ump_core/tools.py`, `ump_core/worker.py`):** Menambahkan generator WAV stereo deterministik berbasis stdlib (`synthesize_bgm`, `synthesize_sfx`) serta filtergraph FFmpeg `sidechaincompress` + `loudnorm` (-14 LUFS) + `alimiter` melalui `audio_mix`.
+- **Check Video Pixel-Delta & Camera-Drift Audit (`ump_core/quality.py:measure_static_seconds`):** Mendekode frame RGB24 `180×320` dan kompensasi gerak pan/zoom (`camera_only_seconds`, `median_content_change_ratio`, `suspect_dead_zones`) untuk menandai baik jeda statis tak dijelaskan `> 3` detik (`pending_review`) maupun zona mati yang disamarkan drift kamera.
+- **Jalur 3 Sub-Agent Visual Illustrator & Critic (`ump_core/subagent.py`, `ump_core/tools.py`, `skills/motion-pipeline/references/subagent-visual.md`):** Mendukung arsitektur **Opsi A (1 profil, 2 model)** menggunakan `delegation.provider` + `delegation.model` multimodal yang dipilih eksplisit oleh user di `config.yaml` (fail-fast `SUBAGENT_MODEL_UNSET`, tanpa hardcode, tanpa auto-tebak, tanpa fallback diam-diam ke model induk). Menambahkan aksi `ump_job`: `check_subagent_config`, `prepare_illustrator_handoff`, `apply_illustrator_output`, `prepare_critic_handoff`, dan `evaluate_critic_report` dengan vision guard (`CRITIC_VISION_UNAVAILABLE`, termasuk penolakan bukti `path-only`/JSON path tanpa deskripsi piksel), larangan HTML di Critic (`CRITIC_CODE_FORBIDDEN`), dan loop revisi maks 2×.
+- **Rujukan Baru:** Menambahkan `skills/motion-pipeline/references/camera-rig.md`, `skills/motion-pipeline/references/kit-9x16.md`, dan `skills/motion-pipeline/references/subagent-visual.md`.
+
+### Changed
+
+- **Batas Durasi Custom Composition (`3600` Frame / 120 Detik):** Menaikkan `MAX_DURATION_FRAMES` dari `1800` ke `3600` di `ump_core/composition.py` dan `scripts/record_custom.mjs` (didukung dengan syarat **satu render pada satu waktu** agar headroom timeout terjaga), menyatukan `worker.RUN_TIMEOUT` dan `sandbox.MAX_RUNTIME_S` ke **`1500`** dtk (penskalaan `_render_timeout_seconds`: `900.0` dtk pada `<= 1800` frame, `1051.0` dtk pada `1801` frame, `1200.0` dtk pada `2400` frame, dan `1500.0` dtk pada `3600` frame / fallback `None` = `1500.0`, diekspos sebagai `timeout_seconds` di `resources.json`) sambil menjaga `sandbox.ASR_MAX_RUNTIME_S` tetap `900` dtk.
+- **Pemulihan & Perampingan `skills/motion-pipeline/SKILL.md` (`<= 26 KB`):** Memulihkan penuh panduan penyutradaraan v2.2.6 (tabel keputusan kamera, aksi brief-ke-layar, prinsip kreatif, panduan ilustrasi, rujukan `anatomi`/`benda-kendaraan`/`tempat-lingkungan`, dan penanganan vision timeout) bersama gerbang wajib verb shot (`cut`/`move`/`hold`) serta contoh ringkas Camera Rig.
+
+### Fixed
+
+- Memperbaiki frame 0 blank akibat default `fadeIn` di `createTimeline` (`start <= 0.001` kini memakai `fadeIn = 0` dan `seek(0)` langsung dipanggil saat inisialisasi).
+- Memperbaiki urutan `.ump-footnote` di `createScene` agar dirender di bawah `slotB` (bukan di atas kartu) serta mendukung opsi `header: false` dan `frameless: true`.
+- Memperbaiki penempatan callout `dry-east` / `wet-west` dan label `AUSTRALIA` di `map.asiaAustralia` agar tidak tumpang tindih serta memulai aliran angin kemarau dari dalam daratan Australia.
+- Memperbaiki `resources.json` di worker agar `budget.projected_bytes`, `budget.projected_temp_bytes`, dan `latest_probe.projected_temp_bytes` mempertahankan puncak proyeksi aktif setelah fase `custom_ready` maupun saat probe akhir `finished`/`failed`.
+- Memperbaiki kelonggaran zona atas `.ump-zone-top` (`padding: 36px 64px 0 64px; align-items: flex-start;`) dan memisahkan `.ump-chapter-badge` (`top: 66px`) agar progress bar tidak memotong teks badge bab.
+
 ## [2.2.6] - 2026-12-05
 
 ### Changed

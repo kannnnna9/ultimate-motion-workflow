@@ -353,6 +353,8 @@ def estimate_render_projection(workload: str, *, audio_enabled: bool = False) ->
         "cache_bytes": cache_bytes,
         "data_root_bytes": data_root_bytes,
         "temporary_bytes": temporary_bytes,
+        "projected_bytes": data_root_bytes,
+        "projected_temp_bytes": temporary_bytes,
         "total_bytes": data_root_bytes + temporary_bytes,
         "phases": phases,
     }

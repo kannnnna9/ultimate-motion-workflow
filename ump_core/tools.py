@@ -101,6 +101,14 @@ def _store():
     return JobStore(root)
 
 
+def _resolve_hermes_home():
+    try:
+        return _home()
+    except ImportError:
+        raw = os.environ.get('HERMES_HOME')
+        return Path(raw).expanduser().resolve() if raw else (Path.home() / '.hermes').resolve()
+
+
 def inbound(event, gateway, **_):
     """Observe original gateway metadata; this hook runs before gateway authorization."""
     from gateway.platforms.event import MessageType
@@ -765,6 +773,8 @@ def _job(store, action, payload):
         'write_composition': (('job_id', 'rev', 'value'), ()),
         'import_audio': (('job_id', 'rev', 'track_id', 'kind'), ()),
         'synthesize_voice': (('job_id', 'rev', 'track_id', 'text'), ()),
+        'synthesize_bgm': (('job_id', 'rev', 'track_id', 'duration_ms'), ('mood', 'style_id', 'seed')),
+        'synthesize_sfx': (('job_id', 'rev', 'track_id', 'duration_ms', 'sfx_cues'), ('seed',)),
         'revise': (('job_id', 'rev'), ('patch', 'import_voice')),
         'annotate': (('job_id', 'rev', 't_ms', 'text'), ('cue_id',)),
         'approve': (('job_id', 'rev', 'stage', 'artifact_id'), ()),
@@ -778,6 +788,23 @@ def _job(store, action, payload):
         'unlock': (('job_id', 'rev', 'scope'), ()),
         'rollback': (('job_id', 'rev', 'source_rev'), ()),
         'repair': (('job_id', 'rev', 'review'), ('initial_rev', 'issue_id', 'request_id', 'patch', 'value')),
+        'check_subagent_config': ((), ('configured_providers',)),
+        'prepare_illustrator_handoff': (
+            ('job_id', 'rev', 'beats'),
+            ('word_timings', 'style_id', 'duration_frames', 'audio', 'revision_round', 'revision_feedback', 'configured_providers'),
+        ),
+        'apply_illustrator_output': (
+            ('job_id', 'rev', 'output'),
+            ('composition_meta', 'revision_round', 'configured_providers'),
+        ),
+        'prepare_critic_handoff': (
+            ('job_id', 'rev', 'artifact_id'),
+            ('holds', 'beats', 'revision_round', 'configured_providers'),
+        ),
+        'evaluate_critic_report': (
+            ('job_id', 'rev', 'artifact_id', 'report'),
+            ('revision_round', 'configured_providers'),
+        ),
     }.get(action)
     if shape is None:
         raise DomainError('INVALID_ACTION', 'unsupported job operation')
@@ -788,6 +815,13 @@ def _job(store, action, payload):
             raise DomainError('INVALID_PAYLOAD', 'brief must be text up to 12000 characters')
         return store.create(brief, mode=payload.get('mode', 'collaborative'),
                             requirements=payload.get('requirements'))
+    if action == 'check_subagent_config':
+        from .subagent import inspect_delegation_config
+
+        return inspect_delegation_config(
+            _resolve_hermes_home(),
+            configured_providers=payload.get('configured_providers'),
+        )
     job = _identifier(payload['job_id'])
     current = store.get(job)
     if action in _STAGE_ROUTES:
@@ -835,6 +869,53 @@ def _job(store, action, payload):
         return store.unlock_scope(job, rev, scope, evidence=evidence)
     if rev != current['rev']:
         raise DomainError('STALE_REVISION', f"expected {current['rev']}")
+    if action == 'prepare_illustrator_handoff':
+        from .subagent import build_illustrator_handoff
+
+        return build_illustrator_handoff(
+            store, job, rev,
+            hermes_home=_resolve_hermes_home(),
+            beats=payload['beats'],
+            word_timings=payload.get('word_timings'),
+            style_id=payload.get('style_id'),
+            duration_frames=payload.get('duration_frames'),
+            audio=payload.get('audio'),
+            revision_round=payload.get('revision_round', 0),
+            revision_feedback=payload.get('revision_feedback'),
+            configured_providers=payload.get('configured_providers'),
+        )
+    if action == 'apply_illustrator_output':
+        from .subagent import apply_illustrator_output
+
+        return apply_illustrator_output(
+            store, job, rev, payload['output'],
+            hermes_home=_resolve_hermes_home(),
+            composition_meta=payload.get('composition_meta'),
+            revision_round=payload.get('revision_round', 0),
+            configured_providers=payload.get('configured_providers'),
+        )
+    if action == 'prepare_critic_handoff':
+        from .subagent import build_critic_handoff
+
+        art = _artifact(store, job, _identifier(payload['artifact_id']))
+        return build_critic_handoff(
+            store, job, rev, art,
+            hermes_home=_resolve_hermes_home(),
+            holds=payload.get('holds'),
+            beats=payload.get('beats'),
+            revision_round=payload.get('revision_round'),
+            configured_providers=payload.get('configured_providers'),
+        )
+    if action == 'evaluate_critic_report':
+        from .subagent import evaluate_critic_report
+
+        art = _artifact(store, job, _identifier(payload['artifact_id']))
+        return evaluate_critic_report(
+            store, job, rev, art, payload['report'],
+            hermes_home=_resolve_hermes_home(),
+            revision_round=payload.get('revision_round'),
+            configured_providers=payload.get('configured_providers'),
+        )
     if action == 'lock':
         return store.lock_scope(job, rev, payload['scope'])
     if action == 'rollback':
@@ -921,6 +1002,104 @@ def _job(store, action, payload):
                 'duration_ms': probe['duration_ms'], 'sample_rate': probe['sample_rate'],
                 'channels': probe['channels'],
                 'provenance': 'synthesized locally with piper (offline TTS, no external service)',
+                'rights_status': 'unverified',
+            }
+            updated_library = validate_audio_library([*library, record])
+            revised = store.revise(job, rev, {'audio_library': updated_library})
+            return {**revised, 'audio_library': updated_library}
+        except Exception:
+            blob_path.unlink(missing_ok=True)
+            raise
+    if action == 'synthesize_bgm':
+        track_id = payload['track_id']
+        duration_ms = payload['duration_ms']
+        style_id = payload.get('style_id')
+        mood = payload.get('mood')
+        seed = payload.get('seed', 1)
+        if not isinstance(track_id, str) or not re.fullmatch(r'[a-z][a-z0-9_-]{0,47}', track_id):
+            raise DomainError('INVALID_AUDIO_TRACK', 'track_id is invalid')
+        if current['stage'] not in {'intake', 'naskah_approved', 'composition_draft', 'preview', 'final_ready'}:
+            raise DomainError('STAGE_ORDER', 'bgm synthesis is only available on the custom composition route')
+        from . import kit, soundscape
+        from .composition import MAX_AUDIO_TRACKS, validate_audio_library
+
+        if style_id is not None and (not isinstance(style_id, str) or style_id not in kit.load_style_ids()):
+            raise DomainError('INVALID_STYLE', f'unknown style_id: {style_id}')
+        resolved_mood = soundscape.default_bgm_mood(style_id) if mood is None else mood
+        job_payload = store.get_revision_payload(job, rev)
+        library = validate_audio_library(job_payload.get('audio_library', []))
+        if len(library) >= MAX_AUDIO_TRACKS:
+            raise DomainError('AUDIO_TRACK_LIMIT_EXCEEDED', 'job audio library is full')
+        if any(record['track_id'] == track_id for record in library):
+            raise DomainError('AUDIO_TRACK_EXISTS', track_id)
+        blob_ref = secrets.token_urlsafe(12)
+        audio_root = owned(store.root, Path('jobs') / job / 'audio_blobs')
+        audio_root.mkdir(mode=0o700, exist_ok=True)
+        blob_path = audio_root / f'{blob_ref}.wav'
+        try:
+            soundscape.synthesize_bgm(blob_path, duration_ms=duration_ms, mood=resolved_mood, seed=seed)
+        except ValueError as exc:
+            blob_path.unlink(missing_ok=True)
+            raise DomainError('INVALID_AUDIO_TRACK', str(exc)) from exc
+        try:
+            os.chmod(blob_path, 0o600)
+            data = blob_path.read_bytes()
+            probe = _probe_audio_file(blob_path)
+            record = {
+                'track_id': track_id, 'blob_ref': blob_ref, 'kind': 'music',
+                'sha256': hashlib.sha256(data).hexdigest(), 'size_bytes': len(data),
+                'extension': '.wav', 'source_format': probe['source_format'],
+                'media_type': probe['media_type'], 'codec': probe['codec'],
+                'duration_ms': probe['duration_ms'], 'sample_rate': probe['sample_rate'],
+                'channels': probe['channels'],
+                'provenance': f'synthesized locally via ump_core.soundscape ({resolved_mood}, seed={seed}, offline procedural audio)',
+                'rights_status': 'unverified',
+            }
+            updated_library = validate_audio_library([*library, record])
+            revised = store.revise(job, rev, {'audio_library': updated_library})
+            return {**revised, 'audio_library': updated_library}
+        except Exception:
+            blob_path.unlink(missing_ok=True)
+            raise
+    if action == 'synthesize_sfx':
+        track_id = payload['track_id']
+        duration_ms = payload['duration_ms']
+        sfx_cues = payload['sfx_cues']
+        seed = payload.get('seed', 1)
+        if not isinstance(track_id, str) or not re.fullmatch(r'[a-z][a-z0-9_-]{0,47}', track_id):
+            raise DomainError('INVALID_AUDIO_TRACK', 'track_id is invalid')
+        if current['stage'] not in {'intake', 'naskah_approved', 'composition_draft', 'preview', 'final_ready'}:
+            raise DomainError('STAGE_ORDER', 'sfx synthesis is only available on the custom composition route')
+        from . import soundscape
+        from .composition import MAX_AUDIO_TRACKS, validate_audio_library
+
+        job_payload = store.get_revision_payload(job, rev)
+        library = validate_audio_library(job_payload.get('audio_library', []))
+        if len(library) >= MAX_AUDIO_TRACKS:
+            raise DomainError('AUDIO_TRACK_LIMIT_EXCEEDED', 'job audio library is full')
+        if any(record['track_id'] == track_id for record in library):
+            raise DomainError('AUDIO_TRACK_EXISTS', track_id)
+        blob_ref = secrets.token_urlsafe(12)
+        audio_root = owned(store.root, Path('jobs') / job / 'audio_blobs')
+        audio_root.mkdir(mode=0o700, exist_ok=True)
+        blob_path = audio_root / f'{blob_ref}.wav'
+        try:
+            soundscape.synthesize_sfx_timeline(blob_path, duration_ms=duration_ms, cues=sfx_cues, seed=seed)
+        except ValueError as exc:
+            blob_path.unlink(missing_ok=True)
+            raise DomainError('INVALID_AUDIO_TRACK', str(exc)) from exc
+        try:
+            os.chmod(blob_path, 0o600)
+            data = blob_path.read_bytes()
+            probe = _probe_audio_file(blob_path)
+            record = {
+                'track_id': track_id, 'blob_ref': blob_ref, 'kind': 'sfx',
+                'sha256': hashlib.sha256(data).hexdigest(), 'size_bytes': len(data),
+                'extension': '.wav', 'source_format': probe['source_format'],
+                'media_type': probe['media_type'], 'codec': probe['codec'],
+                'duration_ms': probe['duration_ms'], 'sample_rate': probe['sample_rate'],
+                'channels': probe['channels'],
+                'provenance': f'synthesized locally via ump_core.soundscape (sfx timeline, {len(sfx_cues)} cues, seed={seed}, offline procedural audio)',
                 'rights_status': 'unverified',
             }
             updated_library = validate_audio_library([*library, record])
@@ -1063,6 +1242,33 @@ _job_payload_schema = {
         'origin': {'type': 'string', 'const': 'imported'},
         'style_id': {'type': 'string'},
         'storyboard': {'type': 'string'},
+        'duration_ms': {'type': 'integer', 'minimum': 1000, 'maximum': 120000},
+        'mood': {'type': 'string', 'enum': ['calm-explainer', 'editorial-warm', 'tech-pulse', 'upbeat-pop', 'cinematic-subtle']},
+        'seed': {'type': 'integer'},
+        'sfx_cues': {
+            'type': 'array', 'minItems': 1, 'maxItems': 64,
+            'items': {
+                'type': 'object',
+                'properties': {
+                    'at_ms': {'type': 'integer', 'minimum': 0, 'maximum': 119999},
+                    'kind': {'type': 'string', 'enum': ['whoosh', 'pop', 'chime', 'tick', 'thud']},
+                    'gain_db': {'type': 'number', 'minimum': -24, 'maximum': 6},
+                },
+                'required': ['at_ms', 'kind'],
+                'additionalProperties': False,
+            },
+        },
+        'configured_providers': {'type': 'array', 'items': {'type': 'string', 'minLength': 1}},
+        'beats': {'type': 'array', 'minItems': 1, 'items': {'type': 'object'}},
+        'word_timings': {'type': 'array', 'items': {'type': 'object'}},
+        'duration_frames': {'type': 'integer', 'minimum': 1, 'maximum': 3600},
+        'audio': {'type': 'object'},
+        'revision_round': {'type': 'integer', 'minimum': 0, 'maximum': 10},
+        'revision_feedback': {'type': 'object'},
+        'output': {'type': 'object'},
+        'composition_meta': {'type': 'object'},
+        'holds': {'type': 'array', 'items': {'type': 'object'}},
+        'report': {'type': 'object'},
     },
     'additionalProperties': False,
 }
@@ -1094,9 +1300,9 @@ SCHEMAS = {
         },
     },
     'ump_job': _schema('Create, read, revise, annotate or record Telegram approval or repair a job. A plain operator reply approves the shown artifact. Follow next_step immediately after approval. Load ump:motion-pipeline.', {
-        'action': {'type': 'string', 'enum': ['create', 'get', 'set_brief', 'research', 'write_naskah', 'import_naskah', 'select_style', 'revise', 'annotate', 'approve', 'write_composition', 'import_audio', 'synthesize_voice', 'lock', 'unlock', 'rollback', 'repair']},
+        'action': {'type': 'string', 'enum': ['create', 'get', 'set_brief', 'research', 'write_naskah', 'import_naskah', 'select_style', 'revise', 'annotate', 'approve', 'write_composition', 'import_audio', 'synthesize_voice', 'synthesize_bgm', 'synthesize_sfx', 'lock', 'unlock', 'rollback', 'repair', 'check_subagent_config', 'prepare_illustrator_handoff', 'apply_illustrator_output', 'prepare_critic_handoff', 'evaluate_critic_report']},
         'payload': {**_job_payload_schema,
-                    'description': 'create: brief [mode, requirements]; write_composition: job_id, rev, value with bounded HTML and pinned metadata; repair: job_id, rev, bound quality review, and optional patch or value; import_audio: job_id, rev, track_id, kind bound to the current Telegram audio caption. Never pass filesystem paths for a composition or audio track.'},
+                    'description': 'create: brief [mode, requirements]; write_composition: job_id, rev, value with bounded HTML and pinned metadata; repair: job_id, rev, bound quality review, and optional patch or value; check_subagent_config / prepare_illustrator_handoff / apply_illustrator_output / prepare_critic_handoff / evaluate_critic_report: Opsi A single-profile multimodal subagent orchestration. Never pass filesystem paths for a composition or audio track.'},
     }),
     'ump_render': _schema('Start a nonblocking run for the specified job revision: a document snapshot (brief, research, naskah, style_decision) or a render (style_frame, preview, final).', {
         'job_id': _identifier_type, 'rev': {'type': 'integer', 'minimum': 1},

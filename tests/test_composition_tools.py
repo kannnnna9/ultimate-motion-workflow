@@ -193,6 +193,37 @@ class MotionPipelineSkillContractTests(unittest.TestCase):
             with self.subTest(token=token):
                 self.assertIn(token, self.lower)
 
+    def test_skill_preserves_v226_directing_core_references_and_size_budget(self):
+        skill_bytes = len(self.skill.encode("utf-8"))
+        self.assertLessEqual(skill_bytes, 26_000, f"SKILL.md exceeded 26KB budget: {skill_bytes} bytes")
+        for section in (
+            "pegangan cepat saat menggambar shot",
+            "standar penyutradaraan",
+            "jaga aksi dari brief sampai ke layar",
+            "prinsip kreatif",
+            "panduan ilustrasi",
+            "saat vision timeout",
+            "yang perlu dialami penonton",
+        ):
+            with self.subTest(section=section):
+                self.assertIn(section, self.lower)
+        for gate_token in ("gerbang wajib", "cut", "move", "hold"):
+            with self.subTest(gate_token=gate_token):
+                self.assertIn(gate_token, self.lower)
+        refs_dir = Path(__file__).resolve().parents[1] / "skills" / "motion-pipeline" / "references"
+        for ref_name in (
+            "anatomi.md",
+            "benda-kendaraan.md",
+            "tempat-lingkungan.md",
+            "camera-rig.md",
+            "kit-9x16.md",
+            "subagent-visual.md",
+        ):
+            with self.subTest(ref=ref_name):
+                self.assertIn(f"references/{ref_name}", self.lower)
+                self.assertTrue((refs_dir / ref_name).is_file())
+
 
 if __name__ == "__main__":
     unittest.main()
+

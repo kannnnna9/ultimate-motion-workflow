@@ -76,9 +76,10 @@ def _effective_inputs(value: dict) -> dict:
         "brief", "mode", "requirements", "stage", "origin", "status", "error",
         "sources", "audio_library", "composition", "naskah", "fixture", "brand",
         "cue", "cues", "voice_asset", "voice_words", "storyboard", "style_id",
-        "assets", "audio_tracks", "subtitle_mode", "subtitle_effect", "ass_style",
-        "draws_speech_text", "speech_anchors", "html", "width", "height", "fps",
-        "duration_frames", "audio_enabled", "subtitles_enabled", "approved_naskah_sha256",
+        "assets", "audio_tracks", "audio_mix", "subtitle_mode", "subtitle_effect",
+        "ass_style", "karaoke_style", "draws_speech_text", "speech_anchors",
+        "html", "width", "height", "fps", "duration_frames", "audio_enabled",
+        "subtitles_enabled", "approved_naskah_sha256",
     }
     if isinstance(normalized.get("composition"), dict):
         composition = normalized["composition"]
@@ -95,10 +96,10 @@ def _effective_inputs(value: dict) -> dict:
 
     legacy_fields = {
         "fixture", "brand", "naskah", "cue", "cues", "voice_asset", "voice_words",
-        "storyboard", "style_id", "assets", "audio_tracks", "subtitle_mode",
-        "subtitle_effect", "ass_style", "draws_speech_text", "speech_anchors",
-        "html", "width", "height", "fps", "duration_frames", "audio_enabled",
-        "subtitles_enabled", "approved_naskah_sha256",
+        "storyboard", "style_id", "assets", "audio_tracks", "audio_mix",
+        "subtitle_mode", "subtitle_effect", "ass_style", "karaoke_style",
+        "draws_speech_text", "speech_anchors", "html", "width", "height", "fps",
+        "duration_frames", "audio_enabled", "subtitles_enabled", "approved_naskah_sha256",
     }
     if set(normalized) & {"brief", "mode", "requirements", "origin", "stage", "status"}:
         result = {key: normalized[key] for key in sorted(set(normalized) & legacy_fields)}
@@ -174,6 +175,10 @@ def impact(before: dict, after: dict) -> dict:
             unknown = True
         elif "ass_style" in parts:
             invalid.update({"caption", "sidecar", "mux", "subtitle_qa", "review"})
+        elif "karaoke_style" in parts:
+            invalid.update({"caption", "sidecar", "composition", "visual_qa", "mux", "subtitle_qa", "review"})
+        elif "audio_mix" in parts:
+            invalid.update({"mux", "audio_qa", "review"})
         elif any(part in {"audio_tracks", "audio_enabled"} for part in parts):
             if voice_changed or timing_changed:
                 invalid.update({"alignment", "anchor", "caption", "sidecar", "mux", "subtitle_qa", "audio_qa", "review"})
@@ -193,6 +198,11 @@ def impact(before: dict, after: dict) -> dict:
                 invalid.update({"alignment", "anchor", "caption", "sidecar", "subtitle_qa"})
         elif any(part in {"fixture", "brand", "style_id", "storyboard", "cue", "cues"} for part in parts):
             invalid.update({"composition", "visual_qa", "mux", "review"})
+            if "style_id" in parts and (
+                _composition_metadata(before_effective).get("subtitle_mode") == "web"
+                or _composition_metadata(after_effective).get("subtitle_mode") == "web"
+            ):
+                invalid.update({"caption", "sidecar", "subtitle_qa"})
             if any(part in {"cue", "cues"} for part in parts):
                 invalid.update({"alignment", "anchor", "caption", "sidecar", "subtitle_qa"})
         else:
