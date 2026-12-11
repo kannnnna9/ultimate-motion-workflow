@@ -522,6 +522,177 @@ class SubagentOpsiATests(unittest.TestCase):
                 self.assertEqual(acc_res["data"]["quality_review"]["overall_status"], "pass")
                 self.assertEqual(acc_res["data"]["quality_review"]["binding"]["run_id"], run["run_id"])
 
+    def test_language_lock_visual_standards_and_extended_critic_checks(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            home = root / "hermes"
+            home.mkdir()
+            (home / "config.yaml").write_text(
+                "model:\n  provider: cheap-p\n  default: cheap-m\n"
+                "delegation:\n  provider: frontier-vision-p\n  model: frontier-mm\n",
+                encoding="utf-8",
+            )
+            store = JobStore(root / "ump")
+            job = store.create("Bagaimana petir terbentuk")
+            job_id, rev0 = job["job_id"], job["rev"]
+
+            with patch.object(tools, "_store", return_value=store), patch.object(tools, "_home", return_value=home):
+                handoff_res = json.loads(tools.dispatch("ump_job", {
+                    "action": "prepare_illustrator_handoff",
+                    "payload": {
+                        "job_id": job_id,
+                        "rev": rev0,
+                        "beats": [
+                            {"id": "b1", "start_s": 0.0, "end_s": 18.0, "narration": "Udara panas dan uap air naik ke atmosfer membentuk menara awan."},
+                            {"id": "b2", "start_s": 18.0, "end_s": 30.0, "narration": "Muatan terpisah lalu kilat balik menyambar ke tanah dengan cahaya terang."},
+                        ],
+                        "style_id": "flat-vector",
+                        "duration_frames": 900,
+                    },
+                }))
+                self.assertTrue(handoff_res["ok"], handoff_res)
+                hdata = handoff_res["data"]
+                self.assertEqual(hdata["language"], "id")
+                vs = hdata["constraints"]["visual_standards"]
+                self.assertEqual(vs["language"], "id")
+                self.assertEqual(vs["max_labels_per_shot"], 4)
+                self.assertEqual(vs["min_canvas_font_px"], 22)
+                self.assertEqual(vs["sync_tolerance_ms"], 400)
+                rules_joined = "\n".join(hdata["constraints"]["rules"])
+                self.assertIn("Language lock (id)", rules_joined)
+                self.assertIn("word_timings[]", rules_joined)
+
+                # Explicit English override
+                en_res = json.loads(tools.dispatch("ump_job", {
+                    "action": "prepare_illustrator_handoff",
+                    "payload": {
+                        "job_id": job_id,
+                        "rev": rev0,
+                        "beats": SAMPLE_BEATS,
+                        "language": "en",
+                        "style_id": "flat-vector",
+                        "duration_frames": 180,
+                    },
+                }))
+                self.assertTrue(en_res["ok"], en_res)
+                self.assertEqual(en_res["data"]["language"], "en")
+
+                # Re-run Indonesian handoff on rev0 so sidecar is 'id' before applying wrong-lang & 18s single-shot HTML
+                tools.dispatch("ump_job", {
+                    "action": "prepare_illustrator_handoff",
+                    "payload": {
+                        "job_id": job_id,
+                        "rev": rev0,
+                        "beats": [
+                            {"id": "b1", "start_s": 0.0, "end_s": 18.0, "narration": "Udara panas dan uap air naik ke atmosfer membentuk awan."},
+                            {"id": "b2", "start_s": 18.0, "end_s": 30.0, "narration": "Kilat balik menyambar dari tanah menuju dasar awan."},
+                        ],
+                        "style_id": "flat-vector",
+                        "duration_frames": 900,
+                    },
+                })
+                bad_lang_long_out = {
+                    "html": VALID_HTML.replace('lang="id"', 'lang="en"'),
+                    "beats": [
+                        {"id": "b1", "start": 0.0, "end": 18.0, "verb": "hold", "change": "updraft terus mendorong uap air ke puncak awan"},
+                        {"id": "b2", "start": 18.0, "end": 30.0, "verb": "cut"},
+                    ],
+                    "holds": [{"from": 0.0, "to": 18.0, "change": "kolom uap naik terus membentuk menara cumulonimbus"}],
+                    "shots": [
+                        {"t": 0.0, "pose": "fase awal siang hari"},
+                        {"t": 18.0, "pose": "cut ke kilat balik menyambar"},
+                    ],
+                    "camera": {"keys": 2, "cuts": 1},
+                }
+                apply_warn = json.loads(tools.dispatch("ump_job", {
+                    "action": "apply_illustrator_output",
+                    "payload": {
+                        "job_id": job_id,
+                        "rev": rev0,
+                        "output": bad_lang_long_out,
+                        "composition_meta": {
+                            "width": 1080,
+                            "height": 1920,
+                            "fps": 30,
+                            "duration_frames": 900,
+                            "audio_enabled": False,
+                            "subtitles_enabled": False,
+                            "subtitle_mode": "none",
+                            "style_id": "flat-vector",
+                        },
+                        "revision_round": 0,
+                    },
+                }))
+                self.assertTrue(apply_warn["ok"], apply_warn)
+                warnings = apply_warn["data"]["warnings"]
+                self.assertTrue(any("mismatches narration language 'id'" in w for w in warnings), warnings)
+                self.assertTrue(any("spans 18.0s" in w for w in warnings), warnings)
+                rev1 = apply_warn["data"]["rev"]
+
+                run = store.claim(job_id, rev1, "preview")
+                video_path = store.root / "runs" / run["run_id"] / "preview.mp4"
+                _make_pan_video(video_path)
+                store.finish(run["run_id"], "preview.mp4", None)
+                art_id = store.get(job_id)["artifacts"][-1]["id"]
+
+                critic_h = json.loads(tools.dispatch("ump_job", {
+                    "action": "prepare_critic_handoff",
+                    "payload": {"job_id": job_id, "rev": rev1, "artifact_id": art_id},
+                }))
+                self.assertTrue(critic_h["ok"], critic_h)
+                self.assertEqual(critic_h["data"]["expected_language"], "id")
+                self.assertTrue(critic_h["data"]["sheet_timestamps_ms"])
+                critic_ctx = json.loads(critic_h["data"]["delegate_task"]["context"])
+                self.assertEqual(critic_ctx["expected_language"], "id")
+                self.assertEqual(len(critic_ctx["beats"]), 2)
+                self.assertEqual(critic_ctx["sheet_timestamps_ms"], critic_h["data"]["sheet_timestamps_ms"])
+
+                # Accept with non-empty language_mismatches/sync_issues/legibility_issues must fail
+                inconsistent_ext = {
+                    "verdict": "accept",
+                    "vision_mode": "multimodal_pixels",
+                    "frame_observations": [
+                        {"frame": "sheet.png", "visual_evidence": "All tiles visible; tile 3 header reads RETURN STROKE in English."},
+                        {"frame": "frame_01.png", "visual_evidence": "Frame zero shows full updraft column cleanly above subtitle area."},
+                    ],
+                    "static_audit_reviewed": True,
+                    "dead_zones": [],
+                    "overlaps": [],
+                    "contrast_issues": [],
+                    "language_mismatches": [{"frame": "tile_05", "found_text": "RETURN STROKE", "expected_language": "id"}],
+                    "sync_issues": [],
+                    "legibility_issues": [],
+                    "must_fix": [],
+                    "evidence_frames": [2.5],
+                }
+                bad_acc = json.loads(tools.dispatch("ump_job", {
+                    "action": "evaluate_critic_report",
+                    "payload": {"job_id": job_id, "rev": rev1, "artifact_id": art_id, "report": inconsistent_ext},
+                }))
+                self.assertFalse(bad_acc["ok"])
+                self.assertEqual(bad_acc["error"]["code"], "INVALID_CRITIC_REPORT")
+
+                # Reject with language, sync, and legibility issues routes cleanly & fails visual + editorial checks
+                valid_ext_reject = {
+                    **inconsistent_ext,
+                    "verdict": "reject",
+                    "sync_issues": [{"frame": "tile_08", "subtitle_or_beat": "tiga detik setiap kilometer", "visual_mismatch": "still on thunder shockwave diagram"}],
+                    "legibility_issues": [{"frame": "tile_02", "detail": "10 km Freezing level overlaps cloud outline at tiny size"}],
+                    "must_fix": ["Translate English labels to Indonesian", "Cut to distance calculator at 52.6s", "Keep <=4 labels >=22px clear of cloud strokes"],
+                }
+                rej_ext = json.loads(tools.dispatch("ump_job", {
+                    "action": "evaluate_critic_report",
+                    "payload": {"job_id": job_id, "rev": rev1, "artifact_id": art_id, "report": valid_ext_reject, "revision_round": 0},
+                }))
+                self.assertTrue(rej_ext["ok"], rej_ext)
+                fb = rej_ext["data"]["revision_feedback"]
+                self.assertEqual(len(fb["language_mismatches"]), 1)
+                self.assertEqual(len(fb["sync_issues"]), 1)
+                self.assertEqual(len(fb["legibility_issues"]), 1)
+                qr = rej_ext["data"]["quality_review"]
+                self.assertEqual(qr["visual"]["status"], "fail")
+                self.assertEqual(qr["editorial"]["status"], "fail")
+
 
 if __name__ == "__main__":
     unittest.main()

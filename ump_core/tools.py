@@ -38,18 +38,28 @@ _AUDIO_IMPORT = re.compile(
 # The evidence is always the operator's inbound message text, never model output.
 # A conditional or delegated sentence is not consent: "anggap saja setuju",
 # "bisa dianggap setuju", "karena model bilang". Only a direct statement counts.
-_HEDGE_WORDS = ("anggap", "dianggap", "anggapnya", "kalau", "kalo", "seandainya",
+_HEDGE_WORDS = ("anggap", "menganggap", "dianggap", "anggapnya", "kalau", "kalo", "seandainya",
                 "menurutku", "menurutmu", "kayaknya", "sepertinya", "mungkin",
                 "bisa dianggap", "anggap saja", "model bilang", "asumsi",
                 "nanti", "besok", "tunggu", "belum")
-_APPROVE_WORDS = ("setuju", "setujui", "approved", "approve", "acc", "oke", "ok",
-                  "oke setuju", "ok setuju", "sip", "sip setuju", "lanjut", "lanjutkan",
-                  "gas", "gaskeun", "silakan lanjut", "boleh lanjut", "terima", "mantap",
-                  "cocok", "pas", "bagus lanjut", "ya setuju", "iya setuju", "yoi",
-                  "boleh", "setuju banget", "fix", "okedeh", "oke deh", "oke lah", "okelah")
+_APPROVE_WORDS = ("setuju", "setujui", "disetujui", "approved", "approve", "acc", "oke", "ok",
+                  "okee", "okey", "okay", "oke setuju", "ok setuju", "oke aja", "ok sip",
+                  "sip", "sipp", "sippp", "sip setuju", "sip gas", "oke gas", "gas lanjut",
+                  "lanjut", "lanjutkan", "lanjutin", "gas", "gass", "gaskan", "gaskeun", "gaspol",
+                  "siap", "deal", "cus", "cuss", "lgtm", "eksekusi",
+                  "silakan lanjut", "boleh lanjut", "terima", "mantap", "cocok", "pas",
+                  "bagus lanjut", "ya setuju", "iya setuju", "yoi", "boleh", "go",
+                  "setuju banget", "fix", "okedeh", "oke deh", "oke lah", "okelah")
 _REJECT_WORDS = ("tolak", "jangan", "batal", "tidak setuju", "gak setuju", "ga setuju",
                  "nggak setuju", "gak usah", "ga usah", "jangan lanjut", "belum setuju",
                  "salah", "ganti", "ulang", "revisi", "perbaiki", "kurang")
+# Clear phrases meaning "no revision needed" must not trigger _REJECT_WORDS ("revisi")
+# or bare negation tokens ("tidak"/"gak") when combined with an approval ("Setuju, gak ada revisi").
+_NO_CHANGE_RE = re.compile(
+    r"\b(?:tidak|gak|ga|nggak|ndak|tak|tanpa|no)\s+"
+    r"(?:ada\s+|perlu\s+)?"
+    r"(?:revisi|perubahan|ubah|diubah|diganti|diperbaiki|edit|masalah|komentar|catatan|kurang)\b"
+)
 # Stage words the operator may name to disambiguate which artefact they mean.
 _STAGE_WORDS = {
     "brief": ("brief", "ringkasan", "ringkasan brief"),
@@ -58,7 +68,7 @@ _STAGE_WORDS = {
     "naskah": ("naskah", "skrip", "script", "teks"),
     "storyboard": ("storyboard", "story board", "papan cerita", "panel"),
     "script_style": ("style frame", "style_frame", "frame", "contoh frame"),
-    "preview": ("preview", "pratinjau", "video"),
+    "preview": ("preview", "pratinjau", "preview video", "video preview"),
 }
 # Matched against whole words, never substrings: "kah" lives inside "naskahnya"
 # and "apa" inside "apabila", so a substring test silently turned an approval
@@ -152,7 +162,7 @@ def _event_key():
 
 
 def classify_approval(text, awaiting):
-    """Return (verdict, stage) for one operator line.
+    """Return (verdict, stage) for one operator reply.
 
     verdict is "approve", "reject" or "unclear". A question is never an
     approval even when it contains an approval word, and a line that names two
@@ -167,43 +177,57 @@ def classify_approval(text, awaiting):
     command = _APPROVAL.fullmatch(" ".join(raw.split()))
     if command:
         return "approve", command.group(3)
-    if raw.startswith(("'", '>')) or re.search(r'[\n\r"“”«»`]|\bUMP\s+(?:APPROVE|UNLOCK)\b', raw, re.I):
+    lines = [line.strip(" \t\r\u200b\ufeff") for line in raw.splitlines() if line.strip()]
+    if not lines or len(lines) > 4 or any(line.startswith(("'", ">")) for line in lines):
         return "unclear", None
-    low = " ".join(raw.lower().split())
+    joined = " ".join(lines)
+    if len(joined) > 280 or re.search(r'["“”«»`]|\bUMP\s+(?:APPROVE|UNLOCK)\b', joined, re.I):
+        return "unclear", None
+    low = " ".join(joined.lower().split())
     # A question about approving is not an approval ("setujui?", "harus setuju gak sih").
-    words = set(re.findall(r"[a-z]+", low))
-    if "?" in low or words & set(_QUESTION_WORDS):
+    raw_words = set(re.findall(r"[a-z]+", low))
+    if "?" in low or raw_words & set(_QUESTION_WORDS):
         return "unclear", None
-    # A hedged or hypothetical line is not consent.
-    if any(hedge in low for hedge in _HEDGE_WORDS):
+
+    def phrase_hit(table, tok_set):
+        return any(
+            (set(re.findall(r"[a-z]+", phrase)) <= tok_set) if " " in phrase else (phrase in tok_set)
+            for phrase in table
+        )
+
+    # A hedged or hypothetical line is not consent (whole-word/phrase check).
+    if phrase_hit(_HEDGE_WORDS, raw_words):
         return "unclear", None
     # Negation wins over any approve word the sentence also contains:
     # "jangan lanjut" and "gak setuju" both carry an approve token.
     # Phrase lists are matched as whole words: "pas" must not fire inside
     # "napas", and "ganti" must stay a rejection even next to "setuju".
-    words = set(re.findall(r"[a-z]+", low))
-    phrase_hit = lambda table: any(
-        (set(re.findall(r"[a-z]+", phrase)) <= words) if " " in phrase else (phrase in words)
-        for phrase in table)
+    # Explicit no-change statements ("gak ada revisi") are scrubbed first so they do not invert approval.
+    scrubbed = _NO_CHANGE_RE.sub(" ", low)
+    words = set(re.findall(r"[a-z]+", scrubbed))
 
-    if phrase_hit(_REJECT_WORDS):
+    if phrase_hit(_REJECT_WORDS, words):
         return "reject", None
     if words & {"no", "not", "tidak", "nggak", "gak", "ga", "bukan"}:
         return "reject", None
     if words & {"bilang", "katanya", "contoh", "kutip", "tulis", "ketik", "ujar"}:
         return "unclear", None
-    approve = phrase_hit(_APPROVE_WORDS) or bool(re.fullmatch(r"go[!.]*", low))
+    approve = phrase_hit(_APPROVE_WORDS, words) or bool(re.fullmatch(r"(?:ya+|iya+|yes+|yep|yup|go+)[!.]*", low))
     if not approve:
         return "unclear", None
-    named = {stage for stage, words in _STAGE_WORDS.items() if any(w in low for w in words)}
+
+    def _stage_match(w):
+        return bool(re.search(rf"\b{re.escape(w)}(?:-?nya)?\b", low))
+
+    named = {stage for stage, stage_words in _STAGE_WORDS.items() if any(_stage_match(w) for w in stage_words)}
     # "style frame" mentions both the style and the frame; the longer phrase is
     # the one the operator meant, so a specific stage beats a substring match.
-    for stage, words in _STAGE_WORDS.items():
-        if any(' ' in w and w in low for w in words):
+    for stage, stage_words in _STAGE_WORDS.items():
+        if any(' ' in w and _stage_match(w) for w in stage_words):
             named = {stage} | {s for s in named if s != 'style' or stage != 'script_style'}
             break
     # `style_frame` and `frame-nya` are ordinary spellings of the frame stage.
-    if 'script_style' in named or re.search(r'\bstyle[_-]?frame\b|\bframe\b', low):
+    if 'script_style' in named or re.search(r'\bstyle[_-]?frame(?:-?nya)?\b|\bframe(?:-?nya)?\b', low):
         named = {s for s in named if s != 'style'} | {'script_style'}
     if len(named) > 1:
         # "setuju brief dan riset" commits to two things at once: ask, never guess.
@@ -247,7 +271,11 @@ def _offer_approval(store, job, artifact):
         key = _event_key()
     except (ImportError, DomainError):
         return
-    from gateway.session_context import get_session_env
+    try:
+        from gateway.session_context import get_session_env
+        thread_id = get_session_env('HERMES_SESSION_THREAD_ID')
+    except ImportError:
+        thread_id = os.environ.get('HERMES_SESSION_THREAD_ID', '')
     current = store.get(job)
     row = next((a for a in current['artifacts'] if a['id'] == artifact and a['rev'] == current['rev']), None)
     if row is None:
@@ -257,7 +285,7 @@ def _offer_approval(store, job, artifact):
     if stage is None:
         return
     target = {'job': job, 'rev': row['rev'], 'stage': stage, 'artifact': artifact}
-    slot = _offer_key(key, get_session_env('HERMES_SESSION_THREAD_ID'))
+    slot = _offer_key(key, thread_id)
     with _approval_ledger() as data:
         previous = data.get(slot, {})
         previous_id = previous.get('message_id', '')
@@ -269,6 +297,20 @@ def _offer_approval(store, job, artifact):
         data[slot] = {'message_id': key[3], 'targets': targets}
 
 
+def _offer_current_pending_artifact(store, job_id):
+    """Auto-register the single pending review artifact for plain-reply binding."""
+    current = store.get(job_id)
+    pending_stage = next((st for st, prev in APPROVAL_PREVIOUS_STAGE.items() if prev == current['stage']), None)
+    if pending_stage is None:
+        return None
+    kind = STAGE_KIND.get(pending_stage)
+    matches = [a for a in current['artifacts'] if a['rev'] == current['rev'] and a['kind'] == kind]
+    if len(matches) == 1:
+        _offer_approval(store, job_id, matches[0]['id'])
+        return matches[0]['id']
+    return None
+
+
 def _remember_command(key, text, now, *, thread_id='', reply_to=None):
     """Bind this inbound message to the exact command or a previously shown review target."""
     lines = [line.strip(" \t\r\u200b\ufeff") for line in (text or '').strip().splitlines() if line.strip()]
@@ -277,11 +319,19 @@ def _remember_command(key, text, now, *, thread_id='', reply_to=None):
     command = ' '.join(lines[0].split())
     match = _APPROVAL.fullmatch(command)
     unlock = _UNLOCK.fullmatch(command)
-    if len(lines) > 1 and not (match and len(lines) == 2 and lines[1].lower() in ('go', 'lanjut')):
-        return
-    verdict, stage = classify_approval(lines[0], awaiting=None)
-    if not (match or unlock or verdict in ('approve', 'reject')):
-        return
+    if match or unlock:
+        if len(lines) > 1 and not (match and len(lines) == 2 and lines[1].lower() in ('go', 'lanjut')):
+            return
+        verdict, stage = ('approve', match[3]) if match else ('unclear', None)
+    else:
+        if len(lines) > 4:
+            return
+        candidate = ' '.join(lines)
+        if len(candidate) > 280:
+            return
+        verdict, stage = classify_approval(candidate, awaiting=None)
+        if verdict not in ('approve', 'reject'):
+            return
     stamp = f'{key[1]}:{key[2]}:{key[3]}'
     with _approval_ledger() as data:
         for expired in [k for k, v in data.items() if 'at' in v and not 0 <= now - v['at'] <= 600]:
@@ -340,8 +390,12 @@ def _authorization(expected, job_id=None, rev=None, code="EXPLICIT_APPROVAL_REQU
     if job_id is not None:
         if _claimed_command(expected, job_id, rev, consume=not bool(_APPROVAL.fullmatch(expected))):
             return "ok"
-        raise DomainError("APPROVAL_UNCLEAR", "Check the current job stage. For a pending approval, show the "
-                          "current artifact in this chat and ask once for a plain reply such as Setuju or Go.")
+        raise DomainError(
+            "APPROVAL_UNCLEAR",
+            "Check the current job stage. The pending artifact is registered for this chat—show it if needed and "
+            "ask the operator once for a short plain reply such as Setuju, Ok, Lanjut, or Gas. "
+            "NEVER ask the operator to type 'UMP APPROVE' or any job/artifact IDs or random tokens.",
+        )
     try:
         key = _event_key()
     except DomainError:
@@ -791,7 +845,7 @@ def _job(store, action, payload):
         'check_subagent_config': ((), ('configured_providers',)),
         'prepare_illustrator_handoff': (
             ('job_id', 'rev', 'beats'),
-            ('word_timings', 'style_id', 'duration_frames', 'audio', 'revision_round', 'revision_feedback', 'configured_providers'),
+            ('word_timings', 'style_id', 'duration_frames', 'audio', 'language', 'revision_round', 'revision_feedback', 'configured_providers'),
         ),
         'apply_illustrator_output': (
             ('job_id', 'rev', 'output'),
@@ -837,6 +891,7 @@ def _job(store, action, payload):
             if run['job_id'] != job:
                 raise DomainError('NOT_FOUND', 'run')
             data['run'] = {k: run[k] for k in ('run_id', 'job_id', 'rev', 'target', 'status', 'error', 'artifact_id')}
+        _offer_current_pending_artifact(store, job)
         return data
     rev = _revision(payload['rev'])
     if action == 'repair':
@@ -880,6 +935,7 @@ def _job(store, action, payload):
             style_id=payload.get('style_id'),
             duration_frames=payload.get('duration_frames'),
             audio=payload.get('audio'),
+            language=payload.get('language'),
             revision_round=payload.get('revision_round', 0),
             revision_feedback=payload.get('revision_feedback'),
             configured_providers=payload.get('configured_providers'),
@@ -1139,7 +1195,12 @@ def _job(store, action, payload):
             return recorded
         if current['stage'] != APPROVAL_PREVIOUS_STAGE.get(stage):
             raise DomainError('APPROVAL_STAGE', f"{stage} is not awaiting approval at {current['stage']}")
-        _authorization(f'UMP APPROVE {job} {rev} {stage} {artifact}', job, rev)
+        try:
+            _authorization(f'UMP APPROVE {job} {rev} {stage} {artifact}', job, rev)
+        except DomainError as exc:
+            if exc.code == 'APPROVAL_UNCLEAR':
+                _offer_approval(store, job, artifact)
+            raise
         key = _event_key()
         evidence = {'message_id': key[3], 'chat_id': key[1]}
         return store.approve(job, rev, stage, artifact, evidence=evidence)
@@ -1184,6 +1245,10 @@ def dispatch(name, args, **_):
                 if target in ('brief', 'research', 'naskah', 'style_decision'):
                     run = store.claim(job, rev, target)
                     data = execute_run(store, run['run_id'])
+                    if target in ('brief', 'research', 'naskah') and isinstance(data, dict):
+                        art_id = data.get('artifact_id') or (data.get('artifact') or {}).get('id')
+                        if isinstance(art_id, str) and art_id:
+                            _offer_approval(store, job, art_id)
                 else:
                     snapshot = _snapshot(store, job, rev)
                     if not isinstance(snapshot.get('composition'), dict):
@@ -1263,6 +1328,7 @@ _job_payload_schema = {
         'word_timings': {'type': 'array', 'items': {'type': 'object'}},
         'duration_frames': {'type': 'integer', 'minimum': 1, 'maximum': 3600},
         'audio': {'type': 'object'},
+        'language': {'type': 'string', 'minLength': 1, 'maxLength': 16},
         'revision_round': {'type': 'integer', 'minimum': 0, 'maximum': 10},
         'revision_feedback': {'type': 'object'},
         'output': {'type': 'object'},
@@ -1299,16 +1365,25 @@ SCHEMAS = {
             'additionalProperties': False,
         },
     },
-    'ump_job': _schema('Create, read, revise, annotate or record Telegram approval or repair a job. A plain operator reply approves the shown artifact. Follow next_step immediately after approval. Load ump:motion-pipeline.', {
-        'action': {'type': 'string', 'enum': ['create', 'get', 'set_brief', 'research', 'write_naskah', 'import_naskah', 'select_style', 'revise', 'annotate', 'approve', 'write_composition', 'import_audio', 'synthesize_voice', 'synthesize_bgm', 'synthesize_sfx', 'lock', 'unlock', 'rollback', 'repair', 'check_subagent_config', 'prepare_illustrator_handoff', 'apply_illustrator_output', 'prepare_critic_handoff', 'evaluate_critic_report']},
-        'payload': {**_job_payload_schema,
-                    'description': 'create: brief [mode, requirements]; write_composition: job_id, rev, value with bounded HTML and pinned metadata; repair: job_id, rev, bound quality review, and optional patch or value; check_subagent_config / prepare_illustrator_handoff / apply_illustrator_output / prepare_critic_handoff / evaluate_critic_report: Opsi A single-profile multimodal subagent orchestration. Never pass filesystem paths for a composition or audio track.'},
-    }),
+    'ump_job': _schema(
+        'Create, read, revise, annotate or record Telegram approval or repair a job. Call action=approve IMMEDIATELY '
+        'on the same turn the operator sends a plain reply (setuju, ok, lanjut, gas, sip, go) before asking any follow-up. '
+        'NEVER ask the operator to type UMP APPROVE or raw IDs. Follow next_step immediately after approval. Load ump:motion-pipeline.',
+        {
+            'action': {'type': 'string', 'enum': ['create', 'get', 'set_brief', 'research', 'write_naskah', 'import_naskah', 'select_style', 'revise', 'annotate', 'approve', 'write_composition', 'import_audio', 'synthesize_voice', 'synthesize_bgm', 'synthesize_sfx', 'lock', 'unlock', 'rollback', 'repair', 'check_subagent_config', 'prepare_illustrator_handoff', 'apply_illustrator_output', 'prepare_critic_handoff', 'evaluate_critic_report']},
+            'payload': {**_job_payload_schema,
+                        'description': 'create: brief [mode, requirements]; write_composition: job_id, rev, value with bounded HTML and pinned metadata; repair: job_id, rev, bound quality review, and optional patch or value; check_subagent_config / prepare_illustrator_handoff / apply_illustrator_output / prepare_critic_handoff / evaluate_critic_report: Opsi A single-profile multimodal subagent orchestration. Never pass filesystem paths for a composition or audio track.'},
+        },
+    ),
     'ump_render': _schema('Start a nonblocking run for the specified job revision: a document snapshot (brief, research, naskah, style_decision) or a render (style_frame, preview, final).', {
         'job_id': _identifier_type, 'rev': {'type': 'integer', 'minimum': 1},
         'target': {'type': 'string', 'enum': list(MEDIA)},
     }),
-    'ump_artifact': _schema('Look up a finished artifact for delivery. Before asking for approval in Telegram, use this tool on the artifact you will show.', {
-        'job_id': _identifier_type, 'artifact_id': _identifier_type,
-    }),
+    'ump_artifact': _schema(
+        'Look up a finished artifact for delivery and bind it for plain-word operator approval (setuju/ok/lanjut/gas). '
+        'Before asking for approval in Telegram, use this tool on the artifact you will show; NEVER ask operators to type UMP APPROVE or raw IDs.',
+        {
+            'job_id': _identifier_type, 'artifact_id': _identifier_type,
+        },
+    ),
 }

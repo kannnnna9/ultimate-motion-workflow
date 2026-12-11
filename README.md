@@ -33,7 +33,7 @@ Untuk job baru, kirim brief dan batasannya. Hermes memilih pendekatan artistik d
 
 Untuk episode atau preset yang memakai alur v1, langkah berikut berjalan berurutan. Server menolak lompatan dengan `STAGE_ORDER`.
 
-Persetujuan **bisa berupa kalimat biasa** ("Go", "setuju", "lanjut", "sip gas"). Satu balasan berlaku untuk artefak dari revisi yang sedang ditawarkan di DM itu. Sesudah riset disetujui, Hermes melanjutkan ke pemilihan style pada giliran yang sama. Kalau kalimatmu ambigu — pertanyaan, pengandaian, atau menyetujui dua tahap sekaligus — UMP meminta kamu menegaskan sekali lagi alih-alih menebak. Bentuk `UMP APPROVE <job_id> <rev> <stage> <artifact_id>` tetap ada sebagai alternatif untuk mengunci persetujuan ke artefak tertentu.
+Persetujuan **memakai kalimat biasa sehari-hari** ("setuju", "ok", "oke lanjut", "lanjut", "gas", "sip", termasuk multi-baris atau `"setuju, gak ada revisi"`). Satu balasan berlaku untuk artefak dari revisi yang sedang ditawarkan di DM itu, dan UMP mengikat artefak aktif otomatis begitu dirender atau dilihat lewat `ump_job(get)` / `ump_artifact`. Sesudah riset disetujui, Hermes melanjutkan ke pemilihan style pada giliran yang sama. Operator **tidak perlu dan tidak boleh diminta mengetik kode `UMP APPROVE` atau ID acak** — format perintah `UMP APPROVE <job_id> <rev> <stage> <artifact_id>` hanya dipertahankan untuk automasi skrip.
 
 1. **Kirim topik**, bukan brief lengkap. Hermes menyusun brief (audiens, durasi, sudut cerita), lalu kamu menyetujuinya cukup dengan kalimat biasa — "ya setuju" atau "oke lanjut".
 2. **Setujui riset.** Hermes mencari sumber nyata dan mencatatnya; naskah tidak bisa ditulis tanpa minimal satu sumber.

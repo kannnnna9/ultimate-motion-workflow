@@ -2,6 +2,23 @@
 
 Perubahan yang terlihat oleh pengguna dicatat di sini mengikuti [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) dan [Semantic Versioning](https://semver.org/).
 
+## [2.3.1] - 2026-12-10
+
+### Fixed
+
+- **Persetujuan Natural Bebas Kode Acak (`ump_core/tools.py`):**
+  - Menerima balasan singkat santai (`setuju`, `ok`, `oke`, `lanjut`, `gas`, `siap`, `okey`, `okay`, `gaskan`, `deal`, `ya`/`iya`), balasan multi-baris hingga 4 baris (`"Setuju naskahnya\nPakai opsi 2"`), dan kalimat konfirmasi tanpa revisi (`"Setuju, gak ada revisi"` / `"Oke lanjut, tidak ada perubahan"`) tanpa salah terbaca sebagai penolakan.
+  - Memperbaiki disambiguasi stage berbasis batas kata (`\b...\b(?:-?nya)?`) serta menghapus `"video"` polos dari kata kunci stage `preview` agar balasan `"Setuju, lanjut bikin video"` setelah naskah tidak salah mengarah ke `preview`.
+  - Menambahkan auto-offer saat `ump_render` (`brief`/`research`/`naskah`) selesai, saat `ump_job(get)` melihat tepat 1 artefak pending, dan saat `approve` gagal `APPROVAL_UNCLEAR` agar balasan biasa berikutnya langsung terikat tanpa perlu mengetik `UMP APPROVE` atau ID acak; menghapus/melarang ajakan meminta kode `UMP APPROVE` di pesan error, tool schema, dan `SKILL.md`.
+- **Fallback `thread_id` di `_offer_approval`:** Menangani ketiadaan paket `gateway.session_context` via fallback `os.environ` sehingga pemanggilan internal/test tetap konsisten.
+
+### Changed
+
+- **4 Peningkatan Kontrak Sub-Agent Visual (`ump_core/subagent.py`, `skills/motion-pipeline/references/subagent-visual.md`):**
+  - **Language Lock:** Mendeteksi/mengunci bahasa narasi (`id`/`en`) di `prepare_illustrator_handoff` -> sidecar -> `prepare_critic_handoff` (`expected_language`), disertai peringatan non-blocking bila `<html lang>` tidak cocok atau beat panjang (`> 15s`) minim variasi shot.
+  - **Visual Standards & Cue Sync:** Mewajibkan transisi terikat ke `word_timings[]` (`<= 400 ms`), batas label HP (`<= 4` label/shot, font `>= 22px`, bebas tabrakan garis), dan progresi atmosfer/kontras antar-beat.
+  - **Extended Critic Checks (Kompatibel Mundur):** Menambahkan field opsional `language_mismatches`, `sync_issues`, dan `legibility_issues` bersama `beats[]` dan `sheet_timestamps_ms[]` pada konteks Critic, menolak `verdict="accept"` bila masih ada temuan tersebut, serta memetakannya ke kegagalan cek `visual`/`editorial`.
+
 ## [2.3.0] - 2026-12-08
 
 ### Added
