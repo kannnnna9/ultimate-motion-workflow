@@ -300,6 +300,44 @@ CRITIC_OUTPUT_SCHEMA: dict[str, Any] = {
             "type": "array",
             "items": {"type": "number", "minimum": 0},
         },
+        "language_mismatches": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "properties": {
+                    "frame": {"type": "string", "minLength": 1},
+                    "found_text": {"type": "string", "minLength": 1},
+                    "expected_language": {"type": "string", "minLength": 1},
+                },
+                "required": ["frame", "found_text", "expected_language"],
+                "additionalProperties": False,
+            },
+        },
+        "sync_issues": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "properties": {
+                    "frame": {"type": "string", "minLength": 1},
+                    "subtitle_or_beat": {"type": "string", "minLength": 1},
+                    "visual_mismatch": {"type": "string", "minLength": 1},
+                },
+                "required": ["frame", "subtitle_or_beat", "visual_mismatch"],
+                "additionalProperties": False,
+            },
+        },
+        "legibility_issues": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "properties": {
+                    "frame": {"type": "string", "minLength": 1},
+                    "detail": {"type": "string", "minLength": 1},
+                },
+                "required": ["frame", "detail"],
+                "additionalProperties": False,
+            },
+        },
     },
     "required": [
         "verdict",
@@ -830,6 +868,66 @@ def _write_private_json(path: Path, doc: Any) -> None:
     tmp.replace(path)
 
 
+_ID_LANG_WORDS = frozenset({
+    "dan", "yang", "di", "ke", "dari", "ini", "itu", "untuk", "dengan", "pada",
+    "adalah", "akan", "bisa", "dalam", "saat", "lalu", "karena", "ketika",
+    "tidak", "bukan", "sebagai", "tersebut", "atau", "juga",
+})
+_EN_LANG_WORDS = frozenset({
+    "the", "and", "is", "are", "of", "to", "in", "for", "with", "on",
+    "from", "that", "this", "into", "when", "because", "not", "which",
+    "while", "then", "it", "by", "as",
+})
+_HTML_LANG_RE = re.compile(r"<html\b[^>]*\blang\s*=\s*[\"']([A-Za-z0-9_-]+)[\"']", re.IGNORECASE)
+
+
+def _normalize_lang_code(value: str) -> str:
+    low = value.strip().lower().replace("_", "-")
+    if low in ("id", "indonesian", "bahasa indonesia", "bahasa", "in") or low.startswith("id-"):
+        return "id"
+    if low in ("en", "english") or low.startswith("en-"):
+        return "en"
+    return value.strip()
+
+
+def _resolve_narration_language(
+    explicit_language: str | None,
+    beats: list[dict[str, Any]],
+    payload: dict[str, Any] | None = None,
+) -> str:
+    if isinstance(explicit_language, str) and explicit_language.strip():
+        return _normalize_lang_code(explicit_language)
+    if isinstance(payload, dict):
+        for container_key in ("naskah", "brand"):
+            container = payload.get(container_key)
+            if isinstance(container, dict) and isinstance(container.get("language"), str) and container["language"].strip():
+                return _normalize_lang_code(container["language"])
+    combined = " ".join(
+        b.get("narration", "")
+        for b in beats
+        if isinstance(b, dict) and isinstance(b.get("narration"), str)
+    ).lower()
+    tokens = re.findall(r"[a-z]+", combined)
+    id_hits = sum(1 for tok in tokens if tok in _ID_LANG_WORDS)
+    en_hits = sum(1 for tok in tokens if tok in _EN_LANG_WORDS)
+    if id_hits > en_hits and id_hits > 0:
+        return "id"
+    if en_hits > id_hits and en_hits > 0:
+        return "en"
+    return "match_narration"
+
+
+def _load_handoff_sidecar(store: JobStore, job_id: str, rev: int) -> dict[str, Any] | None:
+    path = store.root / "jobs" / job_id / "subagent" / f"handoff-rev-{rev}.json"
+    if not path.is_file():
+        return None
+    try:
+        doc = json.loads(path.read_text(encoding="utf-8"))
+        return doc if isinstance(doc, dict) else None
+    except (OSError, ValueError):
+        return None
+
+
 def build_illustrator_handoff(
     store: JobStore,
     job_id: str,
@@ -841,6 +939,7 @@ def build_illustrator_handoff(
     style_id: str | None = None,
     duration_frames: int | None = None,
     audio: dict[str, Any] | None = None,
+    language: str | None = None,
     revision_round: int = 0,
     revision_feedback: dict[str, Any] | None = None,
     configured_providers: list[str] | tuple[str, ...] | None = None,
@@ -860,6 +959,8 @@ def build_illustrator_handoff(
             "INVALID_PAYLOAD",
             "revision_feedback from Visual Critic is required when revision_round > 0",
         )
+    if language is not None and (not isinstance(language, str) or not language.strip()):
+        raise DomainError("INVALID_PAYLOAD", "language must be a non-empty string when provided")
 
     current = store.get(job_id)
     if current["rev"] != rev:
@@ -869,6 +970,7 @@ def build_illustrator_handoff(
     existing_meta = existing_comp.get("metadata") if isinstance(existing_comp.get("metadata"), dict) else {}
 
     norm_beats = _validate_handoff_beats(beats)
+    resolved_language = _resolve_narration_language(language, norm_beats, payload)
     resolved_style = style_id or payload.get("style_id") or existing_meta.get("style_id")
     if not isinstance(resolved_style, str) or resolved_style not in load_style_ids():
         raise DomainError("INVALID_STYLE", "a valid preset style_id must be selected before Illustrator handoff")
@@ -889,6 +991,12 @@ def build_illustrator_handoff(
 
     constraints = {
         "safe_zones": SAFE_ZONES,
+        "visual_standards": {
+            "language": resolved_language,
+            "max_labels_per_shot": 4,
+            "min_canvas_font_px": 22,
+            "sync_tolerance_ms": 400,
+        },
         "camera_rig_api": [
             "UMPKit.createWorld({ style })",
             "world.atmosphere('tropical'|'ocean'|'sky'|'rain'|'dry'|'space')",
@@ -906,6 +1014,24 @@ def build_illustrator_handoff(
             "Never use atmosphere('space') on bright/daylight styles unless scene is space or night.",
             "Do NOT invoke web_search or session_search or rewrite VO script or audio timings.",
             "Frame 0 must render complete subject immediately (opacity: 1, no blank fade-in).",
+            (
+                f"Language lock ({resolved_language}): ALL visible on-canvas text (chapter headers, diagram labels, "
+                "units, callouts, counters) MUST strictly match narration language; never mix English labels into "
+                "Indonesian narration or vice versa."
+            ),
+            (
+                "Cue-anchored transitions: anchor every beat switch and major reveal directly to exact "
+                "word_timings[] timestamps (within 400ms); never reveal a climax/effect before its narration cue "
+                "or hold an unchanged diagram across 2+ consecutive contact-sheet tiles."
+            ),
+            (
+                "Mobile legibility & separation: keep at most 4 short labels per shot, font size >= 22px on "
+                "1080x1920, and keep all text clear of illustration outlines and dark divider strokes."
+            ),
+            (
+                "Atmospheric contrast progression: evolve backdrop brightness/mood across beats to match narrative "
+                "tension (e.g. bright opening transitioning to darker moody/storm backdrop for luminous strikes)."
+            ),
         ],
     }
 
@@ -913,6 +1039,7 @@ def build_illustrator_handoff(
         "job_id": job_id,
         "rev": rev,
         "revision_round": revision_round,
+        "language": resolved_language,
         "canvas": {"width": 1080, "height": 1920, "fps": 30, "duration_frames": duration_frames},
         "style": {"style_id": resolved_style, "palette": palette, "fonts": fonts},
         "beats": norm_beats,
@@ -923,14 +1050,24 @@ def build_illustrator_handoff(
     if revision_feedback is not None:
         handoff_context["revision_feedback"] = revision_feedback
 
+    _write_private_json(
+        _subagent_dir(store, job_id) / f"handoff-rev-{rev}.json",
+        {
+            "job_id": job_id,
+            "rev": rev,
+            "language": resolved_language,
+            "beats": norm_beats,
+        },
+    )
+
     # Note: NEVER include 'provider' or 'model' in delegate_task payload — Hermes reads
     # delegation.provider/model globally per profile and rejects them in delegate_task schema.
     delegate_task = {
         "role": "visual-illustrator",
         "goal": (
             f"Author or revise 9:16 portrait custom HTML/SVG composition with UMPKit Camera Rig "
-            f"for job {job_id} (rev {rev}, round {revision_round}) matching the locked beats and word_timings, "
-            f"returning strictly one JSON object conforming to output_schema."
+            f"for job {job_id} (rev {rev}, round {revision_round}, language={resolved_language}) "
+            f"matching the locked beats and word_timings, returning strictly one JSON object conforming to output_schema."
         ),
         "context": json.dumps(handoff_context, ensure_ascii=False, separators=(",", ":")),
         "toolsets": [],
@@ -954,6 +1091,7 @@ def validate_illustrator_output(
     *,
     duration_frames: int | None = None,
     style_id: str | None = None,
+    language: str | None = None,
 ) -> dict[str, Any]:
     """Validate structured Visual Illustrator JSON response before staging composition."""
     expected_keys = set(ILLUSTRATOR_OUTPUT_SCHEMA["required"])
@@ -1079,6 +1217,16 @@ def validate_illustrator_output(
             f"Style '{style_id}' uses atmosphere('space') which creates a dark space backdrop; "
             "prefer 'tropical', 'ocean', or 'sky' for bright scenes."
         )
+    if isinstance(language, str) and language.strip():
+        expected_base = _normalize_lang_code(language)
+        if expected_base in ("id", "en"):
+            lang_match = _HTML_LANG_RE.search(html)
+            if lang_match:
+                html_base = _normalize_lang_code(lang_match.group(1))
+                if html_base != expected_base:
+                    warnings.append(
+                        f"HTML lang attribute '{lang_match.group(1)}' mismatches narration language '{expected_base}'."
+                    )
     if duration_frames is not None and beats:
         video_s = duration_frames / 30.0
         max_beat_end = max(b["end"] for b in norm_beats)
@@ -1086,6 +1234,20 @@ def validate_illustrator_output(
             warnings.append(
                 f"Beat end ({max_beat_end:.2f}s) exceeds composition duration ({video_s:.2f}s)."
             )
+        if video_s >= 20.0:
+            for beat in norm_beats:
+                span = beat["end"] - beat["start"]
+                if span > 15.0:
+                    shots_in_beat = sum(
+                        1
+                        for s in shots
+                        if beat["start"] - 1e-6 <= float(s["t"]) < beat["end"] - 1e-6
+                    )
+                    if shots_in_beat < 2:
+                        warnings.append(
+                            f"Beat '{beat['id']}' spans {span:.1f}s with {shots_in_beat} shot(s); "
+                            "add intermediate shot/reveal cues so contact-sheet tiles do not stall."
+                        )
 
     return {
         "html": html,
@@ -1177,11 +1339,28 @@ def apply_illustrator_output(
         composition_meta.get("duration_frames") if isinstance(composition_meta, dict) and composition_meta.get("duration_frames")
         else existing_meta.get("duration_frames")
     )
+    handoff_sidecar = _load_handoff_sidecar(store, job_id, rev)
+    prev_plan = _load_plan_sidecar(store, job_id, rev) if handoff_sidecar is None else None
+    eff_language = (
+        handoff_sidecar.get("language")
+        if handoff_sidecar is not None
+        else (prev_plan.get("language") if prev_plan is not None else None)
+    )
+    eff_handoff_beats = (
+        handoff_sidecar.get("beats")
+        if handoff_sidecar is not None and isinstance(handoff_sidecar.get("beats"), list)
+        else (
+            prev_plan.get("handoff_beats")
+            if prev_plan is not None and isinstance(prev_plan.get("handoff_beats"), list)
+            else []
+        )
+    )
 
     validated = validate_illustrator_output(
         output,
         duration_frames=eff_frames if type(eff_frames) is int else None,
         style_id=eff_style if isinstance(eff_style, str) else None,
+        language=eff_language if isinstance(eff_language, str) else None,
     )
     composition_value = _build_composition_value_from_existing(
         existing_meta,
@@ -1199,6 +1378,8 @@ def apply_illustrator_output(
             "provider": delegation["provider"],
             "model": delegation["model"],
         },
+        "language": eff_language,
+        "handoff_beats": eff_handoff_beats,
         "html_sha256": hashlib.sha256(validated["html"].encode("utf-8")).hexdigest(),
         "beats": validated["beats"],
         "holds": validated["holds"],
@@ -1323,6 +1504,21 @@ def build_critic_handoff(
     plan_sidecar = _load_plan_sidecar(store, job_id, art_rev) or _load_plan_sidecar(store, job_id, rev)
     resolved_holds = holds if holds is not None else (plan_sidecar.get("holds", []) if plan_sidecar else [])
     resolved_beats = beats if beats is not None else (plan_sidecar.get("beats", []) if plan_sidecar else [])
+    narrative_beats = (
+        beats
+        if beats is not None
+        else (
+            plan_sidecar.get("handoff_beats")
+            if plan_sidecar and isinstance(plan_sidecar.get("handoff_beats"), list) and plan_sidecar["handoff_beats"]
+            else resolved_beats
+        )
+    )
+    payload = store.get_revision_payload(job_id, art_rev)
+    expected_language = (
+        plan_sidecar.get("language")
+        if plan_sidecar and isinstance(plan_sidecar.get("language"), str) and plan_sidecar["language"].strip()
+        else _resolve_narration_language(None, narrative_beats, payload)
+    )
     resolved_round = revision_round if revision_round is not None else (int(plan_sidecar.get("revision_round", 0)) if plan_sidecar else 0)
 
     raw_audit = quality.measure_static_seconds(video_path, declared_holds=None)
@@ -1401,13 +1597,20 @@ def build_critic_handoff(
         "revision_round": resolved_round,
         "max_revisions": MAX_VISUAL_REVISIONS,
         "duration_ms": round(duration_ms, 2),
+        "expected_language": expected_language,
+        "beats": narrative_beats,
+        "sheet_timestamps_ms": sheet_times,
         "static_audit": static_audit,
         "declared_holds": resolved_holds,
         "critical_frames": [{"label": Path(cf["path"]).name, "at_ms": cf["at_ms"]} for cf in critical_frames],
         "rules": [
             "Inspect actual attached images (sheet.png + frame_01..frame_04.png) with vision.",
             "Set vision_mode='multimodal_pixels' ONLY if you saw pixels; otherwise return 'path_hint_only'.",
-            "Cross-check static_audit.hold_aware.suspect_dead_zones and camera_only_seconds against images.",
+            "Cross-check static_audit.hold_aware.suspect_dead_zones and camera_only_seconds against images; flag repeated/near-identical consecutive tiles in dead_zones.",
+            f"Check language consistency: flag any on-canvas label/header whose language differs from '{expected_language}' in language_mismatches.",
+            "Check subtitle/narration sync on every contact-sheet tile against sheet_timestamps_ms & beats[]; flag premature reveals or stale lagged diagrams in sync_issues.",
+            "Check mobile legibility: flag label-vs-illustration-stroke collisions in overlaps and >4 labels/shot or <22px micro-text in legibility_issues.",
+            "Check atmospheric contrast: flag flat pale backgrounds that wash out luminous climaxes in contrast_issues.",
             "NEVER emit html, code, patch, or script — return structured visual findings only.",
         ],
     }
@@ -1436,6 +1639,8 @@ def build_critic_handoff(
         "max_revisions": MAX_VISUAL_REVISIONS,
         "workspace": str(workspace),
         "images": images,
+        "expected_language": expected_language,
+        "sheet_timestamps_ms": sheet_times,
         "critical_timestamps_ms": critical_times,
         "static_audit": static_audit,
         "declared_holds": resolved_holds,
@@ -1478,11 +1683,13 @@ def evaluate_critic_report(
             f"Visual Critic must never write or patch code ({', '.join(forbidden)} forbidden)",
         )
 
-    expected_keys = set(CRITIC_OUTPUT_SCHEMA["required"])
-    if set(report) != expected_keys:
+    required_keys = set(CRITIC_OUTPUT_SCHEMA["required"])
+    allowed_keys = set(CRITIC_OUTPUT_SCHEMA["properties"])
+    report_keys = set(report)
+    if not required_keys <= report_keys or not report_keys <= allowed_keys:
         raise DomainError(
             "INVALID_CRITIC_REPORT",
-            f"Visual Critic report must have exact keys: {', '.join(sorted(expected_keys))}",
+            f"Visual Critic report requires {', '.join(sorted(required_keys))} (only allowed optional keys: {', '.join(sorted(allowed_keys - required_keys))})",
         )
 
     vision_mode = report.get("vision_mode")
@@ -1526,6 +1733,9 @@ def evaluate_critic_report(
     contrast_issues = report["contrast_issues"]
     must_fix = report["must_fix"]
     evidence_frames = report["evidence_frames"]
+    language_mismatches = report.get("language_mismatches", [])
+    sync_issues = report.get("sync_issues", [])
+    legibility_issues = report.get("legibility_issues", [])
 
     if (
         not isinstance(dead_zones, list)
@@ -1533,8 +1743,36 @@ def evaluate_critic_report(
         or not isinstance(contrast_issues, list)
         or not isinstance(must_fix, list)
         or not isinstance(evidence_frames, list)
+        or not isinstance(language_mismatches, list)
+        or not isinstance(sync_issues, list)
+        or not isinstance(legibility_issues, list)
     ):
-        raise DomainError("INVALID_CRITIC_REPORT", "dead_zones, overlaps, contrast_issues, must_fix, and evidence_frames must be lists")
+        raise DomainError(
+            "INVALID_CRITIC_REPORT",
+            "dead_zones, overlaps, contrast_issues, must_fix, evidence_frames, and optional issue lists must be lists",
+        )
+
+    for idx, item in enumerate(language_mismatches):
+        if (
+            not isinstance(item, dict)
+            or set(item) != {"frame", "found_text", "expected_language"}
+            or any(not isinstance(item.get(k), str) or not item[k].strip() for k in ("frame", "found_text", "expected_language"))
+        ):
+            raise DomainError("INVALID_CRITIC_REPORT", f"language_mismatches[{idx}] requires frame, found_text, and expected_language")
+    for idx, item in enumerate(sync_issues):
+        if (
+            not isinstance(item, dict)
+            or set(item) != {"frame", "subtitle_or_beat", "visual_mismatch"}
+            or any(not isinstance(item.get(k), str) or not item[k].strip() for k in ("frame", "subtitle_or_beat", "visual_mismatch"))
+        ):
+            raise DomainError("INVALID_CRITIC_REPORT", f"sync_issues[{idx}] requires frame, subtitle_or_beat, and visual_mismatch")
+    for idx, item in enumerate(legibility_issues):
+        if (
+            not isinstance(item, dict)
+            or set(item) != {"frame", "detail"}
+            or any(not isinstance(item.get(k), str) or not item[k].strip() for k in ("frame", "detail"))
+        ):
+            raise DomainError("INVALID_CRITIC_REPORT", f"legibility_issues[{idx}] requires frame and detail")
 
     if any(not isinstance(item, str) or not item.strip() for item in must_fix):
         raise DomainError("INVALID_CRITIC_REPORT", "must_fix entries must be non-empty strings")
@@ -1546,8 +1784,13 @@ def evaluate_critic_report(
 
     if verdict == "reject" and not must_fix:
         raise DomainError("INVALID_CRITIC_REPORT", "verdict='reject' requires at least one concrete must_fix instruction")
-    if verdict == "accept" and (dead_zones or overlaps or contrast_issues or must_fix):
-        raise DomainError("INVALID_CRITIC_REPORT", "verdict='accept' cannot contain dead_zones, overlaps, contrast_issues, or must_fix")
+    if verdict == "accept" and (
+        dead_zones or overlaps or contrast_issues or language_mismatches or sync_issues or legibility_issues or must_fix
+    ):
+        raise DomainError(
+            "INVALID_CRITIC_REPORT",
+            "verdict='accept' cannot contain dead_zones, overlaps, contrast_issues, language_mismatches, sync_issues, legibility_issues, or must_fix",
+        )
 
     art_rev = int(artifact_row.get("rev") or rev)
     if art_rev != rev:
@@ -1572,6 +1815,9 @@ def evaluate_critic_report(
             "dead_zones": dead_zones,
             "overlaps": overlaps,
             "contrast_issues": contrast_issues,
+            "language_mismatches": language_mismatches,
+            "sync_issues": sync_issues,
+            "legibility_issues": legibility_issues,
             "must_fix": [item.strip() for item in must_fix],
             "evidence_frames": [float(ts) for ts in evidence_frames],
         }
@@ -1582,6 +1828,9 @@ def evaluate_critic_report(
             "dead_zones": dead_zones,
             "overlaps": overlaps,
             "contrast_issues": contrast_issues,
+            "language_mismatches": language_mismatches,
+            "sync_issues": sync_issues,
+            "legibility_issues": legibility_issues,
             "must_fix": [item.strip() for item in must_fix],
             "evidence_frames": [float(ts) for ts in evidence_frames],
         }
@@ -1599,8 +1848,12 @@ def evaluate_critic_report(
     }
     reviewer_tag = f"{delegation['provider']}:{delegation['model']}"
     motion_failed = bool(dead_zones)
-    visual_failed = bool(overlaps or contrast_issues or (verdict == "reject" and not dead_zones))
-    editorial_failed = bool(verdict == "reject" and not (dead_zones or overlaps or contrast_issues))
+    visual_failed = bool(overlaps or contrast_issues or legibility_issues or (verdict == "reject" and not dead_zones))
+    editorial_failed = bool(
+        language_mismatches
+        or sync_issues
+        or (verdict == "reject" and not (dead_zones or overlaps or contrast_issues or legibility_issues))
+    )
 
     checks = [
         {

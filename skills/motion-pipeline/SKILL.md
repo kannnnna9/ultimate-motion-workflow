@@ -1,7 +1,7 @@
 ---
 name: motion-pipeline
 description: Plan, render, and review original portrait motion videos with Living World Camera Rig, 9:16 Safe-Zone Kit, Karaoke, and Soundscape.
-version: 2.3.0
+version: 2.3.1
 author: kannnnna9, Hermes Agent
 license: MIT
 platforms: [linux]
@@ -11,7 +11,7 @@ metadata:
     related_skills: []
 ---
 
-# Motion Pipeline (UMP v2.3.0)
+# Motion Pipeline (UMP v2.3.1)
 
 Produksi motion video UMP (`1080×1920`, 30 FPS, maks `duration_frames = 3600` / 120 dtk) mengikuti brief dan medium yang diminta, bukan satu template genre. Hermes menjalankan peran **director**, **art director**, **storyboard artist**, **illustrator**, **animator**, **cinematographer**, **sound designer**, **editor**, dan **critic** secara adaptif dalam satu alur; tidak perlu agent terpisah. Untuk job baru, **custom HTML** composition (`write_composition`) adalah **default** (scope: **no blender**, **ADR-010** deferred). Preset dan pipeline v1 tetap tersedia sebagai opsi kompatibilitas.
 
@@ -124,10 +124,10 @@ w.mountTimeline({ fps: 30, durationFrames: 180 });
 
 ## Memilih Komponen Pipeline, Job Modes, Aset & Verification
 
-- **Komponen Opsional & Job Modes:** Jangan memaksakan tahap yang tak diminta brief (**tanpa riset** untuk materi non-faktual; **tanpa VO** maka skip TTS/ASR/subtitle; **tanpa subtitle** maka skip sidecar). `autonomous` lanjut otomatis setelah review teknis/kreatif; `collaborative` menunggu persetujuan operator; `directed` mengikuti checkpoint terdaftar (`preview` default, `checkpoints: []` skip rutin). Tampilkan artefak via `ump_artifact` sesuai `artifact_id` aktif; revisi source membatalkan approval dan artefak turunan.
+- **Persetujuan Natural & Job Modes:** Panggil `ump_artifact` sesuai `artifact_id` aktif sebelum meminta persetujuan (atau andalkan auto-offer pasca `ump_render` / `ump_job(get)`), dan catat `ump_job(action='approve')` **langsung pada giliran yang sama** saat operator membalas biasa (`setuju`, `ok`, `oke`, `lanjut`, `gas`, `sip`, `go`). **Dilarang keras meminta operator mengetik `UMP APPROVE` atau ID acak** (format perintah hanya untuk skrip). Jangan memaksakan tahap yang tak diminta brief (**tanpa riset** non-faktual; **tanpa VO** skip TTS/ASR/subtitle; **tanpa subtitle** skip sidecar); `autonomous` lanjut otomatis, `collaborative` menunggu operator, `directed` ikuti checkpoint terdaftar; revisi source membatalkan approval hilir.
 - **Kompatibilitas v1 (`STAGE_ORDER`):** Urutan tahapan legacy `intake` → `brief_approved` → `research_approved` → `style_approved` → `naskah_approved` → `storyboard` → `style_frame` → `preview` → `final_ready` melalui `set_brief`, `research`, `select_style`, `write_naskah`, dan `import_naskah`.
 - **Reusable Asset Library (`ump_assets`):** `create_svg` (mandiri; opsional `seed`, `parameters`, `locked`) dan `import_image` (**PNG** / **JPEG** dari **Telegram image-cache** aktif; wajib `source`, `provenance`, `license` / **lisensi**). Batas: maks `256` versi / `128 MiB`, komposisi maks `40 MiB` ter-pin (`value.assets`: `{id, version}` diverifikasi **SHA-256** ke `assets/<id>-v<version>.<ext>`). Versi **immutable**; `locked: true` menolak bytes berbeda dengan **ASSET_LOCKED**.
-- **Sub-Agent Visual Opsi A ([`references/subagent-visual.md`](references/subagent-visual.md)):** Bila memakai delegasi visual, isi sendiri `delegation.provider` + `delegation.model` multimodal (coding+vision) di `config.yaml` (dilarang hardcode/auto-tebak; kosong -> `SUBAGENT_MODEL_UNSET`). Alur via `ump_job`: `check_subagent_config` → `prepare_illustrator_handoff` → `delegate_task` (tanpa `provider`/`model`/`web_search`) → `apply_illustrator_output` → `ump_render(preview)` → `prepare_critic_handoff` (menyertakan `suspect_dead_zones`/`camera_only_seconds` + gambar) → `evaluate_critic_report` (guard `CRITIC_VISION_UNAVAILABLE`, Critic bebas HTML, revisi maks 2×).
+- **Sub-Agent Visual Opsi A ([`references/subagent-visual.md`](references/subagent-visual.md)):** Bila memakai delegasi visual, isi sendiri `delegation.provider` + `delegation.model` multimodal (coding+vision) di `config.yaml` (dilarang hardcode/auto-tebak; kosong -> `SUBAGENT_MODEL_UNSET`). Alur via `ump_job`: `check_subagent_config` → `prepare_illustrator_handoff` (mengunci `language`, `word_timings[]` sync `<=400ms`, maks `4` label `>=22px`, dan progresi atmosfer) → `delegate_task` (tanpa `provider`/`model`/`web_search`) → `apply_illustrator_output` → `ump_render(preview)` → `prepare_critic_handoff` (menyertakan `expected_language`, `beats`, `sheet_timestamps_ms`, `suspect_dead_zones`/`camera_only_seconds`, + gambar) → `evaluate_critic_report` (guard `CRITIC_VISION_UNAVAILABLE`, Critic bebas HTML dan cek `language_mismatches`/`sync_issues`/`legibility_issues`, revisi maks 2×).
 - **Sandbox, Audio M3 & Rujukan:** Worker berjalan di **sandbox** tanpa **network**/kredensial; audio M3 memakai WhisperX/faster-whisper lokal tanpa cloud TTS tanpa opt-in. Rujuk `docs/motion-pipeline-internals.md` (detail M1–M4), gunakan **referensi selektif** di `skills/motion-pipeline/references/` (`anatomi.md`, `benda-kendaraan.md`, `tempat-lingkungan.md`, `camera-rig.md`, `kit-9x16.md`, `subagent-visual.md`), serta `styles/<id>/STYLE.md`.
 
 ## Verification
