@@ -6,6 +6,7 @@ Perubahan yang terlihat oleh pengguna dicatat di sini mengikuti [Keep a Changelo
 
 ### Fixed
 
+- **Versi kit tertinggal (`kit/ump-kit.js`):** `UMPKit.version` disamakan dengan `plugin.yaml` (`2.3.1`); sebelumnya masih `2.3.0` sehingga skrip yang memeriksa versi runtime membaca nomor lama.
 - **Persetujuan Natural Bebas Kode Acak (`ump_core/tools.py`):**
   - Menerima balasan singkat santai (`setuju`, `ok`, `oke`, `lanjut`, `gas`, `siap`, `okey`, `okay`, `gaskan`, `deal`, `ya`/`iya`), balasan multi-baris hingga 4 baris (`"Setuju naskahnya\nPakai opsi 2"`), dan kalimat konfirmasi tanpa revisi (`"Setuju, gak ada revisi"` / `"Oke lanjut, tidak ada perubahan"`) tanpa salah terbaca sebagai penolakan.
   - Memperbaiki disambiguasi stage berbasis batas kata (`\b...\b(?:-?nya)?`) serta menghapus `"video"` polos dari kata kunci stage `preview` agar balasan `"Setuju, lanjut bikin video"` setelah naskah tidak salah mengarah ke `preview`.
