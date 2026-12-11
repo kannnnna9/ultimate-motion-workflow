@@ -1792,7 +1792,7 @@
   }
 
   global.UMPKit = {
-    version: '2.3.0',
+    version: '2.3.1',
     SAFE_ZONES: SAFE_ZONES,
     THEMES: THEMES,
     getTheme: getTheme,
